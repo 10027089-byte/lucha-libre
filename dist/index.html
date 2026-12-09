@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="theme-color" content="#111827" />
+    <title>Lucha Libre: Cielo y Ciudad</title>
+    <script type="module" crossorigin src="/assets/index-DVQkrFmv.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-D64N_LM5.css">
+  </head>
+  <body>
+    <main id="game">
+      <canvas id="world" aria-label="Mundo de lucha libre"></canvas>
+      <section id="hud" aria-live="polite">
+        <div class="topline">
+          <strong id="room-count">1/16</strong>
+          <span id="room-status">⏳ Esperando jugadores: 1/3 mínimo para iniciar la pelea en el pueblo</span>
+        </div>
+        <div class="stats">
+          <span>❤️ <b id="health">100 / 100</b></span>
+          <span>👊 Daño <b id="damage">8</b></span>
+          <span>💵 <b id="money">$0</b></span>
+          <span>⚔️ <b id="kills">0</b></span>
+          <span><button id="rebirth" class="small-button">🔄 Renacer</button> <b id="rebirths">0</b></span>
+        </div>
+        <div class="location">
+          <b id="zone">Lobby en el Cielo</b>
+          <span id="weapon-label">Puños / Muñequeras</span>
+        </div>
+      </section>
+
+      <aside id="shop" class="panel">
+        <h2>Armería y cinturones</h2>
+        <div id="catalog"></div>
+      </aside>
+
+      <div id="help">WASD moverse · Espacio saltar · E interactuar · Click izq. golpear · Click der. bloquear</div>
+      <button id="dev-simulate" class="small-button dev-only" hidden>Simular 3 luchadores</button>
+      <button id="training" class="action-button">Entrenar</button>
+      <button id="portal" class="action-button" hidden>Saltar al pueblo</button>
+
+      <div id="touch-controls" aria-label="Controles táctiles">
+        <div id="move-pad"><button data-move="forward">▲</button><button data-move="left">◀</button><button data-move="back">▼</button><button data-move="right">▶</button></div>
+        <div id="fight-pad"><button data-action="block">🛡</button><button data-action="attack">👊</button><button data-action="jump">⬆</button></div>
+      </div>
+      <div id="toast" role="status"></div>
+    </main>
+  </body>
+</html>
