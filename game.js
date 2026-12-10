@@ -1065,9 +1065,13 @@ function updateHeldMesh() {
       : weaponId === 'chair' ? 'chair' : 'melee';
     vision.rig.setWeapon(weaponId === 'fists' ? null : WEAPON_BY_ID[weaponId].createMesh(), preset);
   } else if (profile.slot === 'explosive') {
-    vision.rig.setWeapon(ITEM_BY_ID[profile.explosiveId].createMesh(), 'item');
+    const mesh = ITEM_BY_ID[profile.explosiveId].createMesh();
+    mesh.userData.itemId = profile.explosiveId;
+    vision.rig.setWeapon(mesh, 'item');
   } else if (profile.slot === 'heal') {
-    vision.rig.setWeapon(ITEM_BY_ID[profile.utilityId].createMesh(), 'item');
+    const mesh = ITEM_BY_ID[profile.utilityId].createMesh();
+    mesh.userData.itemId = profile.utilityId;
+    vision.rig.setWeapon(mesh, 'item');
   } else {
     vision.rig.setWeapon(null, 'melee');
   }
@@ -1425,7 +1429,7 @@ function useUtility(itemId) {
   }
   profile.supplies[itemId] -= 1;
   persist();
-  vision.rig.play('attack');
+  vision.rig.play('heal');
   if (item.shield) {
     profile.shield = Math.min(100, profile.shield + item.shield);
     showToast(`${item.name}: escudo ${profile.shield}.`);
@@ -1667,6 +1671,7 @@ function useExplosive(itemId) {
   const item = ITEM_BY_ID[itemId];
   if (!item) return;
   if (itemId === 'c4' && placedC4Entry) {
+    vision.rig.play('detonate');
     detonateC4(performance.now());
     return;
   }
@@ -1682,7 +1687,7 @@ function useExplosive(itemId) {
 }
 
 function throwArc(config) {
-  vision.rig.play('attack');
+  vision.rig.play('throw');
   const yaw = vision.yaw;
   const startX = localRoot.position.x - Math.sin(yaw) * 0.9;
   const startZ = localRoot.position.z - Math.cos(yaw) * 0.9;
@@ -1705,7 +1710,7 @@ function throwArc(config) {
 }
 
 function throwPlanted(config) {
-  vision.rig.play('attack');
+  vision.rig.play('throw');
   const yaw = vision.yaw;
   const startX = localRoot.position.x - Math.sin(yaw) * 1.1;
   const startZ = localRoot.position.z - Math.cos(yaw) * 1.1;

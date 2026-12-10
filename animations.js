@@ -9,6 +9,15 @@ function gripWorldOffset(offset, scale, rotation) {
     .applyEuler(new THREE.Euler(rotation[0], rotation[1], rotation[2]));
 }
 
+const ITEM_GRIPS = {
+  grenade: { grip: [0, -0.08, 0.02], rot: [0.12, 0, 0] },
+  bomb: { grip: [0, -0.08, 0.02], rot: [0.12, 0, 0] },
+  molotov: { grip: [0, -0.04, 0.02], rot: [0.2, 0, 0] },
+  c4: { grip: [0, -0.02, 0.02], rot: [0.35, 0, 0] },
+  medkit: { grip: [0, -0.02, 0.02], rot: [0.35, 0, 0] },
+  bandage: { grip: [0, -0.03, 0.02], rot: [0.12, 0, 0] },
+};
+
 const FORWARD = new THREE.Vector3(0, 0, -1);
 const LEFT_SHOULDER = { x: -ARM_HOME.x - 0.08, y: ARM_HOME.y - 0.1, z: ARM_HOME.z };
 const LEFT_ROLL = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -0.55);
@@ -145,6 +154,7 @@ export function createFirstPersonRig(camera) {
     swayY: 0,
     twoHanded: false,
     presetName: 'item',
+    hideLeftPreset: false,
     dualParts: null,
     leftAnchorRot: null,
     reloadHand: 0,
@@ -174,8 +184,12 @@ export function createFirstPersonRig(camera) {
       this.presetName = preset;
       this.twoHanded = Boolean(config.twoHanded) && Boolean(mesh);
       this.dualParts = null;
-      const hideLeft = Boolean(mesh) && (preset === 'gun1h' || preset === 'melee' || preset === 'item');
-      this.leftArm.visible = !hideLeft;
+      this.hideLeftPreset = Boolean(mesh) && (preset === 'gun1h' || preset === 'melee' || preset === 'item');
+      if (mesh && mesh.userData.itemId && ITEM_GRIPS[mesh.userData.itemId]) {
+        const gripOverride = ITEM_GRIPS[mesh.userData.itemId];
+        config.grip = gripOverride.grip;
+        config.rot = gripOverride.rot;
+      }
       this.leftAnchorRot = config.leftRot
         ? new THREE.Euler(...config.leftRot)
         : new THREE.Euler(0.12, -0.5, 0.15);
@@ -241,7 +255,7 @@ export function createFirstPersonRig(camera) {
       }
       const animNow = this.stepClock;
       const elapsed = Math.max(0, (animNow - this.actionStarted) / 1000);
-      const fadeDurations = { block: 0.16, shoot: 0.16, equip: 0.35, attack: 0.3, land: 0.28 };
+      const fadeDurations = { block: 0.16, shoot: 0.16, equip: 0.35, attack: 0.3, land: 0.28, throw: 0.5, heal: 1.05, detonate: 0.4 };
       const rawFade = Math.max(0, 1 - elapsed / (fadeDurations[this.action] ?? 0.3));
       const rawKick = this.action === 'shoot' && rawFade > 0
         ? Math.sin(Math.min(1, elapsed / 0.12) * Math.PI) : 0;
@@ -283,6 +297,10 @@ export function createFirstPersonRig(camera) {
         leftDrop = smooth(0.3, 0.5, elapsed) * (1 - smooth(0.8, 1.0, elapsed));
       }
 
+      this.leftArm.visible = !this.hideLeftPreset
+        || (this.action === 'reload' && leftDrop > 0.02)
+        || this.action === 'heal';
+
       const dualRoll = (this.action === 'reload' && this.dualParts)
         ? (this.reloadHand % 2 === 0 ? -1 : 1) * 0.22 * (reloadTilt / 0.55) : 0;
 
@@ -298,6 +316,7 @@ export function createFirstPersonRig(camera) {
         this.weapon.rotation.x = base.rot[0] + reloadTilt - shootK * 0.012 + this.swayY * 0.0008;
         this.weapon.rotation.y = base.rot[1] * (1 - ads) + this.swayX * 0.0008;
         this.weapon.rotation.z = base.rot[2] + 0.3 * (this.action === 'reload' ? reloadTilt / 0.55 : 0) * 0.5 + dualRoll;
+        this.weapon.visible = !(this.action === 'throw' && elapsed >= 0.22);
       }
 
 
@@ -357,11 +376,30 @@ export function createFirstPersonRig(camera) {
         );
         this.leftArm.rotation.set(-0.9 * leftDrop + 0.5 * boltK, 0, 0);
         if (elapsed > 1.38) this.action = 'idle';
+      } else if (this.action === 'throw' && fade > 0) {
+        const wind = smooth(0, 0.22, elapsed) * (1 - smooth(0.22, 0.34, elapsed));
+        const push = smooth(0.24, 0.42, elapsed);
+        this.rightArm.position.z += wind * 0.28 - push * 0.6;
+        this.rightArm.position.y += wind * 0.16 - push * 0.06;
+        this.rightArm.rotation.x = 0.55 * wind - 0.75 * push;
+        this.rightArm.rotation.z = -0.35 * wind;
+      } else if (this.action === 'detonate' && fade > 0) {
+        const press = Math.sin(Math.min(1, elapsed / 0.32) * Math.PI);
+        this.rightArm.position.z -= 0.16 * press;
+        this.rightArm.position.y -= 0.04 * press;
+        this.rightArm.rotation.x = -0.5 * press;
+      } else if (this.action === 'heal' && fade > 0) {
+        const lift = smooth(0, 0.3, elapsed) * (1 - smooth(0.78, 1.02, elapsed));
+        this.rightArm.position.set(0.3 - 0.18 * lift, -0.3 + 0.1 * lift, -0.18 - 0.3 * lift);
+        this.leftArm.position.set(-0.34 + 0.18 * lift, -0.3 + 0.08 * lift, -0.18 - 0.32 * lift);
+        this.rightArm.rotation.x = -0.5 * lift;
+        this.leftArm.rotation.x = -0.55 * lift;
+        this.leftArm.rotation.z = 0.3 * lift;
       } else if (this.action !== 'idle') {
         this.action = 'idle';
       }
 
-      const holdFree = !['block', 'reload', 'attack'].includes(this.action);
+      const holdFree = !['block', 'reload', 'attack', 'throw', 'heal', 'detonate'].includes(this.action);
       if (this.weapon && !this.twoHanded && holdFree) {
         this.leftArm.position.set(-0.42, -0.6, -0.28);
         this.leftArm.rotation.set(0.4, 0.15, -0.1);
