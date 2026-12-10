@@ -34,7 +34,14 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 .catalog-item { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 0; border-top: 1px solid #ffffff20; font-size: .76rem; }
 .catalog-item button, .small-button { padding: 5px 8px; border: 1px solid #ffffff45; border-radius: 8px; background: #304466; font-size: .76rem; }
 .small-button:hover, .catalog-item button:hover, .action-button:hover { background: #42669b; }
-#help { position: absolute; left: 50%; bottom: 17px; transform: translateX(-50%); max-width: 90vw; padding: 8px 12px; border-radius: 10px; background: #111827b8; font-size: .78rem; text-align: center; }
+#hotbar { position: absolute; left: 50%; bottom: 17px; transform: translateX(-50%); display: flex; gap: 8px; max-width: 92vw; }
+.hotbar-slot { display: flex; align-items: center; gap: 6px; padding: 7px 11px; border: 2px solid #374151; border-radius: 12px; background: #111827d9; color: #e5e7eb; font-size: .78rem; font-weight: 600; cursor: pointer; user-select: none; transition: transform .12s, border-color .12s, box-shadow .12s; }
+.hotbar-slot:hover { transform: translateY(-3px); border-color: #6b7280; }
+.hotbar-slot.active { border-color: #fbbf24; box-shadow: 0 0 14px #fbbf2488; }
+.slot-key { display: inline-flex; align-items: center; justify-content: center; min-width: 17px; height: 17px; border-radius: 5px; background: #374151; font-size: .66rem; }
+.hotbar-slot.active .slot-key { background: #fbbf24; color: #111827; }
+.slot-icon { font-size: .95rem; }
+.slot-count { font-size: .68rem; color: #9ca3af; }
 .action-button { position: absolute; left: 50%; bottom: 60px; transform: translateX(-50%); padding: 10px 17px; border: 1px solid #ffffff65; border-radius: 12px; background: #256c83e8; font-weight: 700; }
 #training { bottom: 60px; }
 #portal { bottom: 108px; background: #7147a9ed; }
@@ -54,7 +61,8 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 #touch-controls button { border: 1px solid #ffffff70; border-radius: 50%; background: #16263cd9; font-size: 1.15rem; }
 @media (pointer: coarse), (max-width: 720px) {
   #touch-controls { display: flex; }
-  #help { bottom: 8px; font-size: .68rem; }
+  #hotbar { bottom: 8px; transform: translateX(-50%) scale(.85); }
+  .hotbar-slot { padding: 5px 8px; font-size: .68rem; }
   #hud { inset: 8px 8px auto; gap: 5px; }
   .topline, .stats, .location { padding: 7px 9px; font-size: .76rem; }
   .stats { gap: 5px 10px; }

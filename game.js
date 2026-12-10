@@ -717,7 +717,46 @@ const ui = {
   toast: document.querySelector('#toast'),
   dev: document.querySelector('#dev-simulate'),
   practice: document.querySelector('#practice-bots'),
+  hotbarSlots: Array.from(document.querySelectorAll('.hotbar-slot')),
 };
+
+const SLOT_SHORT = {
+  fists: 'Puños', bat: 'Bate', pipe: 'Tubería', chair: 'Silla', extinguisher: 'Extintor', hammer: 'Martillo',
+  pistol: 'Pistola', revolver: 'Revólver', duals: 'Duales', ak27: 'AK-27', shotgun: 'Escopeta', sniper: 'Francotirador', mg: 'Ametralladora',
+  grenade: 'Granada', bomb: 'Dinamita', molotov: 'Molotov', c4: 'C4', bandage: 'Vendas', medkit: 'Botiquín',
+};
+
+for (const slot of ui.hotbarSlots) {
+  slot.addEventListener('click', () => selectSlot(slot.dataset.slot));
+  slot.addEventListener('touchstart', (event) => {
+    event.preventDefault();
+    selectSlot(slot.dataset.slot);
+  }, { passive: false });
+}
+
+function ammoText(gunId) {
+  const ammo = profile.ammo[gunId];
+  return ammo ? `${ammo.mag}/${ammo.reserve}` : '';
+}
+
+function updateHotbar() {
+  const slots = {
+    melee: { id: profile.weaponId, count: '' },
+    gun1: { id: profile.pistolId, count: ammoText(profile.pistolId) },
+    gun2: { id: profile.rifleId, count: ammoText(profile.rifleId) },
+    explosive: { id: profile.explosiveId, count: `x${profile.supplies[profile.explosiveId] ?? 0}` },
+    heal: { id: profile.utilityId, count: `x${profile.supplies[profile.utilityId] ?? 0}` },
+  };
+  for (const slot of ui.hotbarSlots) {
+    const entry = slots[slot.dataset.slot];
+    if (!entry) continue;
+    const name = slot.querySelector('.slot-name');
+    const count = slot.querySelector('.slot-count');
+    if (name) name.textContent = SLOT_SHORT[entry.id] ?? name.textContent;
+    if (count) count.textContent = entry.count;
+    slot.classList.toggle('active', profile.slot === slot.dataset.slot);
+  }
+}
 
 function showToast(message) {
   ui.toast.textContent = message;
@@ -1062,6 +1101,7 @@ function refreshHud() {
   ui.training.hidden = zone !== 'sky';
   ui.portal.hidden = true;
   ui.rebirth.disabled = profile.money < 1500;
+  updateHotbar();
   refreshAbilityHud();
 }
 

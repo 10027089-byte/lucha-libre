@@ -155,13 +155,13 @@ export function createFirstPersonRig(camera) {
     lastNow: performance.now(),
     setWeapon(mesh, preset = 'item') {
       const presets = {
-        gun1h: { scale: 1.81, grip: [0, -0.11, 0.05], rot: [0.04, 0.08, 0.05], twoHanded: false },
-        gun2h: { scale: 1.6, grip: [0, -0.12, 0.12], foregrip: [0, -0.01, -0.36], rot: [0.04, 0.08, 0.05], leftRot: [0.14, -0.55, -0.28], twoHanded: true },
-        duals: { scale: 1.81, grip: [0.06, -0.11, 0.045], foregrip: [-0.06, -0.11, 0.045], rot: [0.04, 0.05, 0.05], twoHanded: true },
-        melee: { scale: 1.19, grip: [0, -0.1, 0.18], rot: [0.42, -0.2, 0.12], twoHanded: false },
-        melee2h: { scale: 1.19, grip: [0, -0.15, 0.1], foregrip: [0, -0.13, 0.3], rot: [0.35, -0.3, 0.1], twoHanded: true },
+        gun1h: { scale: 1.81, grip: [0, -0.07, 0.05], rot: [0.04, 0.08, 0.05], twoHanded: false },
+        gun2h: { scale: 1.6, grip: [0, -0.08, 0.12], foregrip: [0, -0.01, -0.36], rot: [0.04, 0.08, 0.05], leftRot: [0.14, -0.55, -0.28], twoHanded: true },
+        duals: { scale: 1.81, grip: [0.06, -0.07, 0.045], foregrip: [-0.06, -0.07, 0.045], rot: [0.04, 0.05, 0.05], twoHanded: true },
+        melee: { scale: 1.19, grip: [0, -0.06, 0.18], rot: [0.42, -0.2, 0.12], twoHanded: false },
+        melee2h: { scale: 1.19, grip: [0, -0.11, 0.1], foregrip: [0, -0.13, 0.3], rot: [0.35, -0.3, 0.1], twoHanded: true },
         chair: { scale: 1.0, grip: [0.17, 0.02, 0.06], foregrip: [-0.17, 0.02, 0.06], rot: [0.12, -0.22, 0.04], twoHanded: true },
-        item: { scale: 1.63, grip: [0, -0.12, 0.02], rot: [0.12, 0, 0], twoHanded: false },
+        item: { scale: 1.63, grip: [0, -0.08, 0.02], rot: [0.12, 0, 0], twoHanded: false },
       };
       const base = presets[preset] ?? presets.item;
       const config = { ...base };
@@ -174,6 +174,8 @@ export function createFirstPersonRig(camera) {
       this.presetName = preset;
       this.twoHanded = Boolean(config.twoHanded) && Boolean(mesh);
       this.dualParts = null;
+      const hideLeft = Boolean(mesh) && (preset === 'gun1h' || preset === 'melee' || preset === 'item');
+      this.leftArm.visible = !hideLeft;
       this.leftAnchorRot = config.leftRot
         ? new THREE.Euler(...config.leftRot)
         : new THREE.Euler(0.12, -0.5, 0.15);
@@ -270,14 +272,14 @@ export function createFirstPersonRig(camera) {
 
       if (this.weapon && this.weaponBase) {
         const base = this.weaponBase;
-        const recoilZ = shootK * 0.09;
+        const recoilZ = shootK * 0.027;
         const jitter = (this.action === 'reload' && magDrop > 0.3 && magDrop < 0.95)
           ? Math.sin(now / 24) * 0.006 : 0;
         this.weapon.position.x = base.pos[0] + (0.02 - base.pos[0]) * ads - this.swayX * 0.0004;
         this.weapon.position.y = base.pos[1] + (0.09 - base.pos[1]) * ads + Math.sin(now / 620) * 0.004;
         this.weapon.position.z = base.pos[2] + recoilZ
           + Math.sin(walkPhase + Math.PI) * 0.025 * walkAmp + jitter;
-        this.weapon.rotation.x = base.rot[0] + reloadTilt - shootK * 0.16 + this.swayY * 0.0008;
+        this.weapon.rotation.x = base.rot[0] + reloadTilt - shootK * 0.048 + this.swayY * 0.0008;
         this.weapon.rotation.y = base.rot[1] * (1 - ads) + this.swayX * 0.0008;
         this.weapon.rotation.z = base.rot[2] + 0.3 * (this.action === 'reload' ? reloadTilt / 0.55 : 0) * 0.5 + dualRoll;
       }
@@ -311,10 +313,10 @@ export function createFirstPersonRig(camera) {
         this.leftArm.rotation.x = -0.45;
         this.rightArm.rotation.x = -0.45;
       } else if (this.action === 'shoot' && fade > 0) {
-        this.rightArm.position.z += 0.14 * shootK;
-        this.rightArm.rotation.x -= 0.42 * shootK;
-        this.leftArm.position.z += 0.08 * shootK;
-        this.leftArm.rotation.x -= 0.22 * shootK;
+        this.rightArm.position.z += 0.042 * shootK;
+        this.rightArm.rotation.x -= 0.126 * shootK;
+        this.leftArm.position.z += 0.024 * shootK;
+        this.leftArm.rotation.x -= 0.066 * shootK;
       } else if (this.action === 'equip' && fade > 0) {
         const drop = Math.max(0, 1 - elapsed / 0.32);
         this.rightArm.position.y -= 0.3 * drop;
