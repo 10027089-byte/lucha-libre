@@ -193,6 +193,23 @@ function createAvatar(color = 0x3574c5) {
   return { root, head };
 }
 
+function createHealthBar() {
+  const group = new THREE.Group();
+  const background = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.1, 0.16),
+    new THREE.MeshBasicMaterial({ color: 0x20242c, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }),
+  );
+  group.add(background);
+  const fill = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.02, 0.1),
+    new THREE.MeshBasicMaterial({ color: 0x4ade80, side: THREE.DoubleSide, depthWrite: false }),
+  );
+  fill.position.z = 0.012;
+  fill.renderOrder = 1;
+  group.add(fill);
+  return { group, fill };
+}
+
 const playerData = (await Boxity.init()) ?? Boxity.getPlayer();
 const saved = Boxity.loadData('profile', {});
 const profile = {
@@ -223,6 +240,7 @@ localRoot.position.set(0, 65, 8);
 const others = [];
 let roomSize = 1;
 let fightOpen = false;
+let practiceMode = false;
 let zone = 'sky';
 let verticalVelocity = 0;
 let grounded = false;
@@ -255,6 +273,7 @@ const ui = {
   portal: document.querySelector('#portal'),
   toast: document.querySelector('#toast'),
   dev: document.querySelector('#dev-simulate'),
+  practice: document.querySelector('#practice-bots'),
 };
 
 function showToast(message) {
@@ -348,34 +367,42 @@ function refreshHud() {
   ui.zone.textContent = zone === 'sky' ? 'Lobby en el Cielo · y = 65' : 'Pueblo-Ciudad · y = 0';
   ui.weapon.textContent = `${weapon.name} · ${ITEMS.find((item) => item.id === profile.itemId)?.name ?? ''}`;
   ui.training.hidden = zone !== 'sky';
-  ui.portal.hidden = zone !== 'sky' || !fightOpen;
+  ui.portal.hidden = zone !== 'sky' || (!fightOpen && !practiceMode);
   ui.rebirth.disabled = profile.money < 1500;
 }
 
-function addBot(index, position) {
+function addBot(index, position, practice = false) {
   const avatar = createAvatar([0xb94f51, 0x8c58bd, 0x31968e][index % 3]);
   avatar.root.position.set(position.x, position.y, position.z);
+  const bar = createHealthBar();
+  bar.group.position.y = 2.35;
+  avatar.root.add(bar.group);
   scene.add(avatar.root);
   others.push({
-    id: `dev-bot-${index}`,
+    id: practice ? `practice-bot-${index}` : `dev-bot-${index}`,
     root: avatar.root,
     head: avatar.head,
     health: 100,
     maxHealth: 100,
-    damage: 8,
+    damage: practice ? 6 : 8,
     yaw: 0,
     nextAttack: 0,
     respawnAt: 0,
     alive: true,
     isBot: true,
+    practice,
+    bar,
   });
 }
 
 function startFight() {
   if (fightOpen) return;
   fightOpen = true;
-  for (const opponent of others) scene.remove(opponent.root);
-  others.length = 0;
+  for (let index = others.length - 1; index >= 0; index -= 1) {
+    if (others[index].practice) continue;
+    scene.remove(others[index].root);
+    others.splice(index, 1);
+  }
   if (roomSize >= 3 && Boxity.isCreator()) {
     addBot(0, { x: 4, y: 0, z: -6 });
     addBot(1, { x: -5, y: 0, z: -8 });
@@ -389,7 +416,7 @@ function changeZone(nextZone) {
   if (nextZone === 'town') {
     localRoot.position.set(0, 0, 10);
     verticalVelocity = 0;
-    showToast('¡El Todos contra Todos ha comenzado!');
+    showToast(fightOpen ? '¡El Todos contra Todos ha comenzado!' : 'Modo práctica: 4 bots te esperan en el pueblo.');
   } else {
     localRoot.position.set(0, 65, 8);
     verticalVelocity = 0;
@@ -579,7 +606,7 @@ function interact() {
     return;
   }
   if (zone === 'sky' && Math.hypot(localRoot.position.x - 9, localRoot.position.z + 3) < 3.2) {
-    if (fightOpen) changeZone('town');
+    if (fightOpen || practiceMode) changeZone('town');
     else showToast('El portal se abrirá cuando haya 3 luchadores.');
     return;
   }
@@ -690,13 +717,32 @@ canvas.addEventListener('pointerup', (event) => {
 });
 
 ui.training.addEventListener('click', interact);
-ui.portal.addEventListener('click', () => fightOpen ? changeZone('town') : showToast('Espera a que se unan 3 luchadores.'));
+ui.portal.addEventListener('click', () => (fightOpen || practiceMode) ? changeZone('town') : showToast('Espera a que se unan 3 luchadores.'));
 ui.dev.hidden = !Boxity.isCreator();
 ui.dev.addEventListener('click', () => {
   if (fightOpen) return;
   roomSize = 3;
   refreshHud();
   startFight();
+});
+ui.practice.hidden = !Boxity.isCreator();
+ui.practice.addEventListener('click', () => {
+  practiceMode = !practiceMode;
+  ui.practice.textContent = practiceMode ? '🤖 4 Bots de Práctica: ON' : '🤖 4 Bots de Práctica: OFF';
+  if (practiceMode) {
+    for (let index = 0; index < 4; index += 1) {
+      addBot(index, { x: Math.random() * 18 - 9, y: 0, z: Math.random() * 18 - 9 }, true);
+    }
+    showToast('🤖 4 bots de práctica te esperan en el pueblo.');
+  } else {
+    for (let index = others.length - 1; index >= 0; index -= 1) {
+      if (!others[index].practice) continue;
+      scene.remove(others[index].root);
+      others.splice(index, 1);
+    }
+    showToast('Bots de práctica desactivados.');
+  }
+  refreshHud();
 });
 ui.rebirth.addEventListener('click', () => {
   if (profile.money < 1500) {
@@ -737,8 +783,12 @@ refreshHud();
 
 const clock = new THREE.Clock();
 function updateBots(dt, now) {
-  if (!fightOpen || zone !== 'town') return;
+  if (zone !== 'town' || (!fightOpen && !practiceMode)) return;
   for (const opponent of others) {
+    opponent.bar.group.lookAt(camera.position);
+    const ratio = Math.max(0, Math.min(1, opponent.health / opponent.maxHealth));
+    opponent.bar.fill.scale.x = Math.max(ratio, 0.001);
+    opponent.bar.fill.position.x = -(1 - ratio) * 0.53;
     if (!opponent.alive) {
       if (now >= opponent.respawnAt) {
         opponent.alive = true;
@@ -810,7 +860,7 @@ function animate() {
       grounded = true;
     }
   }
-  if (zone === 'sky' && fightOpen && Math.hypot(localRoot.position.x - 9, localRoot.position.z + 3) < 2.3) ui.portal.textContent = 'Saltar al pueblo (E)';
+  if (zone === 'sky' && (fightOpen || practiceMode) && Math.hypot(localRoot.position.x - 9, localRoot.position.z + 3) < 2.3) ui.portal.textContent = 'Saltar al pueblo (E)';
   else ui.portal.textContent = 'Saltar al pueblo';
 
   vision.rig.update(now);

@@ -30,6 +30,7 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 #training { bottom: 60px; }
 #portal { bottom: 108px; background: #7147a9ed; }
 #dev-simulate { position: absolute; bottom: 60px; right: 14px; opacity: .7; }
+#practice-bots { position: absolute; bottom: 96px; right: 14px; opacity: .7; }
 #toast { position: absolute; left: 50%; top: 31%; transform: translate(-50%, -50%); padding: 10px 16px; border-radius: 10px; background: #111827dc; opacity: 0; transition: opacity .2s; pointer-events: none; }
 #toast.visible { opacity: 1; }
 #touch-controls { display: none; position: absolute; inset: auto 16px 76px; justify-content: space-between; align-items: end; pointer-events: none; }
@@ -54,4 +55,5 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   .action-button { bottom: 142px; left: 50%; padding: 8px 11px; font-size: .75rem; }
   #portal { bottom: 179px; }
   #dev-simulate { right: 8px; bottom: 142px; font-size: .65rem; }
+  #practice-bots { right: 8px; bottom: 178px; font-size: .65rem; }
 }
