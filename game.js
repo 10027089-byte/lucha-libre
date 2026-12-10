@@ -658,6 +658,7 @@ let practiceMode = false;
 let zone = 'sky';
 let verticalVelocity = 0;
 let grounded = false;
+let wasGrounded = false;
 let attackAt = 0;
 let trainingAt = 0;
 let toastTimer;
@@ -673,9 +674,9 @@ const tracers = [];
 const activeFlashes = [];
 const SLOTS = ['melee', 'gun1', 'gun2', 'heal', 'bomb'];
 const WEAPON_TABS = [
-  { id: 'melee', label: '👊 Cosas de Golpear' },
-  { id: 'pistols', label: '🔫 Armitas' },
-  { id: 'rifles', label: '🔥 Armotas' },
+  { id: 'melee', label: '👊 Lucha' },
+  { id: 'pistols', label: '🔫 Pistolas' },
+  { id: 'rifles', label: '🔥 Armas' },
 ];
 const abilityState = { activeId: null, endsAt: 0, readyAt: 0, data: {} };
 const visualEffects = [];
@@ -895,10 +896,11 @@ function renderShopList() {
           showToast(`${entry.name} equipado.`);
         });
       }
-    } else {
+    } else if (weaponTab === 'pistols') {
       addRow('🔩 Munición de Pistola (+36) · $60', 'Comprar', () => buyAmmo('pistol', 36, 60));
       addRow('🔩 Munición de Revólver (+24) · $100', 'Comprar', () => buyAmmo('revolver', 24, 100));
       addRow('🔩 Munición de Pistolas Duales (+72) · $130', 'Comprar', () => buyAmmo('duals', 72, 130));
+    } else {
       addRow('🔩 Munición de AK-27 (+90) · $120', 'Comprar', () => buyAmmo('ak27', 90, 120));
       addRow('🔩 Munición de Escopeta (+24) · $150', 'Comprar', () => buyAmmo('shotgun', 24, 150));
       addRow('🔩 Munición de Francotirador (+20) · $200', 'Comprar', () => buyAmmo('sniper', 20, 200));
@@ -1180,6 +1182,26 @@ function spawnTracer(from, to) {
   tracers.push({ line, expires: performance.now() + 90 });
 }
 
+const casingMaterial = new THREE.MeshStandardMaterial({ color: 0xd9a441, metalness: 0.9, roughness: 0.3 });
+
+function spawnCasing(origin, aimDirection) {
+  const casing = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.055, 8), casingMaterial);
+  casing.position.copy(origin);
+  casing.rotation.z = Math.PI / 2;
+  scene.add(casing);
+  const right = new THREE.Vector3().crossVectors(aimDirection, new THREE.Vector3(0, 1, 0)).normalize();
+  visualEffects.push({
+    mesh: casing,
+    expires: performance.now() + 1400,
+    growScale: 1,
+    sharedMaterial: true,
+    velocity: right.multiplyScalar(1.8 + Math.random() * 1.2)
+      .addScaledVector(aimDirection, 0.5)
+      .add(new THREE.Vector3(0, 1.7, 0)),
+    spin: new THREE.Vector3(Math.random() * 14, Math.random() * 14, Math.random() * 14),
+  });
+}
+
 function shoot(gun) {
   const now = performance.now();
   if (now < nextShotAt || reloading) return;
@@ -1201,6 +1223,11 @@ function shoot(gun) {
     flashMesh.visible = true;
     activeFlashes.push({ mesh: flashMesh, until: now + 60 });
   }
+  const ejectNode = vision.rig.weapon?.userData.eject;
+  spawnCasing(
+    ejectNode ? ejectNode.getWorldPosition(new THREE.Vector3()) : start.clone(),
+    baseDirection,
+  );
   const pellets = gun.pellets ?? 1;
   const damageByTarget = new Map();
   for (let pellet = 0; pellet < pellets; pellet += 1) {
@@ -1974,7 +2001,13 @@ function animate() {
   if (zone === 'sky' && (fightOpen || practiceMode) && Math.hypot(localRoot.position.x - 9, localRoot.position.z + 3) < 2.3) ui.portal.textContent = 'Saltar al pueblo (E)';
   else ui.portal.textContent = 'Saltar al pueblo';
 
+  if (grounded && !wasGrounded) vision.rig.play('land', now);
+  wasGrounded = grounded;
   vision.setAim(adsActive);
+  vision.setScope(adsActive && Boolean(gunHeld?.id === 'sniper'));
+  const sway = vision.getSway();
+  vision.rig.swayX = sway.x;
+  vision.rig.swayY = sway.y;
   vision.updateView(dt, sprinting);
   vision.rig.ads += ((adsActive ? 1 : 0) - vision.rig.ads) * Math.min(1, dt * 10);
   vision.rig.bob = sprinting ? 1 : 0;
@@ -2030,10 +2063,17 @@ function animate() {
     if (now >= effect.expires) {
       scene.remove(effect.mesh);
       effect.mesh.geometry.dispose();
-      effect.mesh.material.dispose();
+      if (!effect.sharedMaterial) effect.mesh.material.dispose();
       visualEffects.splice(index, 1);
     } else {
       if (effect.growScale > 1) effect.mesh.scale.addScalar((effect.growScale - 1) * dt * 4);
+      if (effect.velocity) {
+        effect.velocity.y -= 9 * dt;
+        effect.mesh.position.addScaledVector(effect.velocity, dt);
+        effect.mesh.rotation.x += effect.spin.x * dt;
+        effect.mesh.rotation.y += effect.spin.y * dt;
+        effect.mesh.rotation.z += effect.spin.z * dt;
+      }
       if (effect.mesh.material.transparent) effect.mesh.material.opacity = Math.max(0, effect.mesh.material.opacity - dt * 1.4);
     }
   }

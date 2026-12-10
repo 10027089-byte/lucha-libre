@@ -12,11 +12,18 @@ export function createVision({ camera, playerRoot, head, canvas }) {
   let pointerLocked = false;
   let aimTarget = 0;
   let aimAmount = 0;
+  let scopeActive = false;
+  let lookVX = 0;
+  let lookVY = 0;
+  let swayX = 0;
+  let swayY = 0;
 
   const onMouseMove = (event) => {
     if (!pointerLocked) return;
     yaw -= event.movementX * 0.0022;
     pitch = THREE.MathUtils.clamp(pitch - event.movementY * 0.002, -1.35, 1.35);
+    lookVX += event.movementX;
+    lookVY += event.movementY;
     camera.rotation.set(pitch, yaw, 0, 'YXZ');
   };
   const onPointerChange = () => {
@@ -43,18 +50,31 @@ export function createVision({ camera, playerRoot, head, canvas }) {
     lookBy(dx, dy) {
       yaw -= dx * 0.004;
       pitch = THREE.MathUtils.clamp(pitch - dy * 0.004, -1.35, 1.35);
+      lookVX += dx * 2.5;
+      lookVY += dy * 2.5;
       camera.rotation.set(pitch, yaw, 0, 'YXZ');
     },
     setAim(active) {
       aimTarget = active ? 1 : 0;
     },
+    setScope(active) {
+      scopeActive = Boolean(active);
+    },
+    getSway() {
+      return { x: swayX, y: swayY };
+    },
     updateView(dt, sprinting) {
       aimAmount += (aimTarget - aimAmount) * Math.min(1, dt * 10);
-      const targetFov = baseFov - aimAmount * 24 + (sprinting ? 5 : 0);
+      const scopeAmount = scopeActive ? 1 : 0;
+      const targetFov = baseFov - aimAmount * 24 - scopeAmount * 26 + (sprinting ? 5 : 0);
       if (Math.abs(camera.fov - targetFov) > 0.03) {
         camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 9);
         camera.updateProjectionMatrix();
       }
+      swayX += (lookVX - swayX) * Math.min(1, dt * 14);
+      swayY += (lookVY - swayY) * Math.min(1, dt * 14);
+      lookVX *= Math.max(0, 1 - dt * 8);
+      lookVY *= Math.max(0, 1 - dt * 8);
     },
     dispose() {
       canvas.removeEventListener('click', onCanvasClick);
