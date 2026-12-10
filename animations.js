@@ -12,86 +12,63 @@ function makeDetailedArm(sleeveColor, mirror = false) {
   const skin = new THREE.MeshStandardMaterial({ color: 0xe7b899, roughness: 0.82 });
   const cloth = new THREE.MeshStandardMaterial({ color: sleeveColor, roughness: 0.78 });
   const clothDark = new THREE.MeshStandardMaterial({ color: 0x24457a, roughness: 0.7 });
-  const wrap = new THREE.MeshStandardMaterial({ color: 0xe8ddc8, roughness: 0.9 });
-  const metal = new THREE.MeshStandardMaterial({ color: 0xb9c0c8, metalness: 0.7, roughness: 0.35 });
+  const wrapWhite = new THREE.MeshStandardMaterial({ color: 0xf2ede0, roughness: 0.9 });
+  const stripeRed = new THREE.MeshStandardMaterial({ color: 0xc03a2b, roughness: 0.6 });
+  const stripeBlue = new THREE.MeshStandardMaterial({ color: 0x2f6fc4, roughness: 0.6 });
   const side = mirror ? -1 : 1;
 
-  const sleeve = part(new THREE.CylinderGeometry(0.095, 0.105, 0.26, 12), cloth);
+  const sleeve = part(new THREE.CapsuleGeometry(0.098, 0.16, 6, 14), cloth);
   sleeve.rotation.x = Math.PI / 2;
-  sleeve.position.z = -0.13;
+  sleeve.position.z = -0.14;
   limb.add(sleeve);
-  const fold1 = part(new THREE.CylinderGeometry(0.104, 0.104, 0.02, 12), clothDark);
-  fold1.rotation.x = Math.PI / 2;
-  fold1.position.z = -0.1;
-  limb.add(fold1);
-  const cuff = part(new THREE.CylinderGeometry(0.088, 0.098, 0.05, 12), clothDark);
+  const cuff = part(new THREE.CylinderGeometry(0.104, 0.104, 0.045, 14), clothDark);
   cuff.rotation.x = Math.PI / 2;
-  cuff.position.z = -0.27;
+  cuff.position.z = -0.26;
   limb.add(cuff);
 
-  const elbow = part(new THREE.SphereGeometry(0.075, 10, 8), skin);
-  elbow.position.z = -0.3;
-  limb.add(elbow);
-  const forearmTop = part(new THREE.CylinderGeometry(0.088, 0.075, 0.16, 12), skin);
-  forearmTop.rotation.x = Math.PI / 2;
-  forearmTop.position.z = -0.37;
-  limb.add(forearmTop);
-  const forearmLow = part(new THREE.CylinderGeometry(0.062, 0.05, 0.14, 12), skin);
-  forearmLow.rotation.x = Math.PI / 2;
-  forearmLow.position.z = -0.5;
-  limb.add(forearmLow);
+  const forearm = part(new THREE.CapsuleGeometry(0.072, 0.14, 6, 14), skin);
+  forearm.rotation.x = Math.PI / 2;
+  forearm.position.z = -0.38;
+  limb.add(forearm);
 
-  for (let strip = 0; strip < 3; strip += 1) {
-    const band = part(new THREE.CylinderGeometry(0.066 + strip * 0.004, 0.066 + strip * 0.004, 0.022, 12), wrap);
-    band.rotation.x = Math.PI / 2;
-    band.position.z = -0.52 + strip * 0.026;
-    limb.add(band);
+  const wristband = part(new THREE.CylinderGeometry(0.066, 0.066, 0.07, 14), wrapWhite);
+  wristband.rotation.x = Math.PI / 2;
+  wristband.position.z = -0.5;
+  limb.add(wristband);
+  const stripe1 = part(new THREE.CylinderGeometry(0.068, 0.068, 0.014, 14), stripeRed);
+  stripe1.rotation.x = Math.PI / 2;
+  stripe1.position.z = -0.478;
+  limb.add(stripe1);
+  const stripe2 = part(new THREE.CylinderGeometry(0.068, 0.068, 0.014, 14), stripeBlue);
+  stripe2.rotation.x = Math.PI / 2;
+  stripe2.position.z = -0.522;
+  limb.add(stripe2);
+
+  const fistGroup = new THREE.Group();
+  fistGroup.position.set(0, 0, -0.6);
+  const fist = part(new THREE.SphereGeometry(0.088, 16, 12), skin);
+  fist.scale.set(1, 0.92, 1.08);
+  fistGroup.add(fist);
+  for (let knuckle = 0; knuckle < 4; knuckle += 1) {
+    const bump = part(new THREE.SphereGeometry(0.021, 10, 8), skin);
+    bump.position.set((-0.042 + knuckle * 0.028) * (mirror ? -1 : 1), 0.042, -0.055);
+    fistGroup.add(bump);
   }
-  const buckle = part(new THREE.BoxGeometry(0.03, 0.03, 0.012), metal);
-  buckle.position.set(side * 0.055, 0.02, -0.5);
-  limb.add(buckle);
+  const thumb = new THREE.Group();
+  thumb.position.set(side * 0.072, 0.006, -0.028);
+  const thumbCapsule = part(new THREE.CapsuleGeometry(0.026, 0.05, 6, 10), skin);
+  thumbCapsule.rotation.x = Math.PI / 2;
+  thumbCapsule.rotation.z = side * 0.55;
+  thumb.add(thumbCapsule);
+  const thumbTip = part(new THREE.SphereGeometry(0.026, 10, 8), skin);
+  thumbTip.position.set(side * 0.018, 0, -0.052);
+  thumb.add(thumbTip);
+  fistGroup.add(thumb);
+  limb.add(fistGroup);
 
-  const palm = part(new THREE.BoxGeometry(0.085, 0.05, 0.13), skin);
-  palm.position.set(0, -0.01, -0.63);
-  limb.add(palm);
-
-  const fingers = [];
-  for (let finger = 0; finger < 4; finger += 1) {
-    const x = (-0.03 + finger * 0.02) * (mirror ? -1 : 1);
-    const knuckle = part(new THREE.SphereGeometry(0.016, 8, 6), skin);
-    knuckle.position.set(x, 0.008, -0.69);
-    limb.add(knuckle);
-    const base = new THREE.Group();
-    base.position.set(x, 0.008, -0.7);
-    const proximal = part(new THREE.BoxGeometry(0.019, 0.019, 0.065), skin);
-    proximal.position.z = -0.033;
-    base.add(proximal);
-    const joint = new THREE.Group();
-    joint.position.z = -0.065;
-    const distal = part(new THREE.BoxGeometry(0.016, 0.016, 0.055), skin);
-    distal.position.z = -0.027;
-    joint.add(distal);
-    base.add(joint);
-    limb.add(base);
-    fingers.push({ base, joint });
-  }
-
-  const thumbBase = new THREE.Group();
-  thumbBase.position.set(side * 0.045, -0.005, -0.585);
-  thumbBase.rotation.y = side * 0.9;
-  const thumbProximal = part(new THREE.BoxGeometry(0.022, 0.022, 0.06), skin);
-  thumbProximal.position.z = -0.03;
-  thumbBase.add(thumbProximal);
-  const thumbJoint = new THREE.Group();
-  thumbJoint.position.z = -0.06;
-  const thumbDistal = part(new THREE.BoxGeometry(0.019, 0.019, 0.05), skin);
-  thumbDistal.position.z = -0.025;
-  thumbJoint.add(thumbDistal);
-  thumbBase.add(thumbJoint);
-  limb.add(thumbBase);
-  fingers.push({ base: thumbBase, joint: thumbJoint, thumb: true });
-
-  limb.userData.fingers = fingers;
+  limb.userData.fist = fistGroup;
+  limb.userData.thumb = thumb;
+  limb.userData.mirror = mirror;
   return limb;
 }
 
@@ -101,11 +78,10 @@ function smooth(edge0, edge1, value) {
 }
 
 function curlHand(limb, amount) {
-  for (const finger of limb.userData.fingers) {
-    const scale = finger.thumb ? 0.7 : 1;
-    finger.base.rotation.x = amount * 1.35 * scale;
-    finger.joint.rotation.x = amount * 1.15 * scale;
-  }
+  const fist = limb.userData.fist;
+  if (fist) fist.scale.setScalar(1 - amount * 0.08);
+  const thumb = limb.userData.thumb;
+  if (thumb) thumb.rotation.x = -amount * 0.3;
 }
 
 export function createFirstPersonRig(camera) {
