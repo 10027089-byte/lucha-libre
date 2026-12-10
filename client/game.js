@@ -101,6 +101,7 @@ const SKY_SHOPS = [
   { shop: 'guns', x: -6, z: -6.5, accent: '#7ec8ff', title: '🏪 ARMERÍA' },
   { shop: 'supplies', x: 0, z: -6.5, accent: '#7dffbd', title: '🎒 BOTIQUINES Y BOMBAS' },
   { shop: 'abilities', x: 6, z: -6.5, accent: '#d19bff', title: '⚡ TIENDA DE HABILIDADES' },
+  { shop: 'ammo', x: 6, z: 6.5, accent: '#ffd875', title: '🏪 TIENDA DE MUNICIÓN' },
 ];
 
 function makeSignTexture(title, accent) {
@@ -788,6 +789,101 @@ const others = [];
 let roomSize = 1;
 let fightOpen = false;
 let practiceMode = false;
+
+// Círculo táctico de combate: la zona segura se cierra por fases alrededor del Ring.
+const BATTLE_CENTER = { x: 0, z: -25 };
+const BATTLE_PHASES = [
+  { wait: 25000, shrink: 15000, radius: 50 },
+  { wait: 20000, shrink: 14000, radius: 30 },
+  { wait: 16000, shrink: 12000, radius: 16 },
+  { wait: 12000, shrink: 10000, radius: 7 },
+];
+const battleCircle = {
+  index: 0,
+  radius: 80,
+  fromRadius: 80,
+  shrinking: false,
+  phaseEndsAt: 0,
+  lastTick: 0,
+};
+const circleWall = new THREE.Mesh(
+  new THREE.CylinderGeometry(1, 1, 16, 56, 1, true),
+  new THREE.MeshBasicMaterial({ color: 0x59c2ff, transparent: true, opacity: 0.14, side: THREE.DoubleSide, depthWrite: false }),
+);
+const circleFloor = new THREE.Mesh(
+  new THREE.RingGeometry(0.985, 1, 56),
+  new THREE.MeshBasicMaterial({ color: 0x9fe0ff, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }),
+);
+circleFloor.rotation.x = -Math.PI / 2;
+circleWall.position.set(BATTLE_CENTER.x, 8, BATTLE_CENTER.z);
+circleFloor.position.set(BATTLE_CENTER.x, 0.06, BATTLE_CENTER.z);
+circleWall.visible = false;
+circleFloor.visible = false;
+scene.add(circleWall, circleFloor);
+
+function resetBattleCircle(now) {
+  battleCircle.index = 0;
+  battleCircle.radius = 80;
+  battleCircle.fromRadius = 80;
+  battleCircle.shrinking = false;
+  battleCircle.phaseEndsAt = now + BATTLE_PHASES[0].wait;
+  battleCircle.lastTick = 0;
+}
+
+function updateBattleCircle(now) {
+  const active = zone === 'town' && (fightOpen || practiceMode);
+  circleWall.visible = active;
+  circleFloor.visible = active;
+  if (!active) {
+    if (ui.circleInfo) ui.circleInfo.textContent = '';
+    return;
+  }
+  const phase = BATTLE_PHASES[battleCircle.index];
+  if (battleCircle.phaseEndsAt === 0) resetBattleCircle(now);
+  if (battleCircle.phaseEndsAt !== Number.MAX_SAFE_INTEGER && now >= battleCircle.phaseEndsAt) {
+    if (!battleCircle.shrinking) {
+      battleCircle.shrinking = true;
+      battleCircle.fromRadius = battleCircle.radius;
+      battleCircle.phaseEndsAt = now + phase.shrink;
+      sounds.playZoneAlarm();
+      showToast(`\u2b55 \u00a1La zona se est\u00e1 cerrando! Radio ${Math.round(battleCircle.radius)} \u2192 ${phase.radius}.`);
+    } else {
+      battleCircle.radius = phase.radius;
+      battleCircle.shrinking = false;
+      if (battleCircle.index < BATTLE_PHASES.length - 1) {
+        battleCircle.index += 1;
+        battleCircle.phaseEndsAt = now + BATTLE_PHASES[battleCircle.index].wait;
+      } else {
+        battleCircle.phaseEndsAt = Number.MAX_SAFE_INTEGER;
+      }
+    }
+  }
+  if (battleCircle.shrinking) {
+    const t = Math.min(1, 1 - (battleCircle.phaseEndsAt - now) / phase.shrink);
+    battleCircle.radius = battleCircle.fromRadius + (phase.radius - battleCircle.fromRadius) * t;
+  }
+  circleWall.scale.set(battleCircle.radius, 1, battleCircle.radius);
+  circleFloor.scale.setScalar(battleCircle.radius);
+  const distance = Math.hypot(localRoot.position.x - BATTLE_CENTER.x, localRoot.position.z - BATTLE_CENTER.z);
+  const outside = distance > battleCircle.radius;
+  if (outside && now - battleCircle.lastTick >= 1000) {
+    battleCircle.lastTick = now;
+    takeDamage(2 + battleCircle.index * 2, null);
+  }
+  if (ui.circleInfo) {
+    if (outside) {
+      ui.circleInfo.textContent = '\u26a0\ufe0f \u00a1FUERA DE LA ZONA! Entra al c\u00edrculo';
+    } else if (battleCircle.phaseEndsAt === Number.MAX_SAFE_INTEGER) {
+      ui.circleInfo.textContent = `\u2b55 Zona final \u00b7 radio ${Math.round(battleCircle.radius)}`;
+    } else {
+      const secs = Math.max(0, Math.ceil((battleCircle.phaseEndsAt - now) / 1000));
+      ui.circleInfo.textContent = battleCircle.shrinking
+        ? `\u2b55 \u00a1Cerr\u00e1ndose! Radio ${Math.round(battleCircle.radius)} (${secs}s)`
+        : `\u2b55 Zona cierra en ${secs}s \u00b7 radio ${Math.round(battleCircle.radius)}`;
+    }
+    ui.circleInfo.classList.toggle('outside', outside);
+  }
+}
 let zone = 'sky';
 let verticalVelocity = 0;
 let grounded = false;
@@ -856,6 +952,7 @@ const ui = {
   crosshair: document.querySelector('#crosshair'),
   damageIndicator: document.querySelector('#damage-indicator'),
   damageVignette: document.querySelector('#damage-vignette'),
+  circleInfo: document.querySelector('#circle-info'),
 };
 
 const SLOT_SHORT = {
@@ -925,7 +1022,7 @@ function persist() {
 
 function openShop(kind) {
   openShopKind = kind;
-  ui.shopTitle.textContent = kind === 'guns' ? '🏪 Armería' : kind === 'abilities' ? '⚡ Tienda de Habilidades' : '🎒 Botiquines y Bombas';
+  ui.shopTitle.textContent = kind === 'guns' ? '🏪 Armería' : kind === 'abilities' ? '⚡ Tienda de Habilidades' : kind === 'ammo' ? '🏪 Tienda de Munición' : '🎒 Botiquines y Bombas';
   renderShopList();
   ui.shopModal.hidden = false;
   if (document.pointerLockElement) document.exitPointerLock();
@@ -1125,6 +1222,14 @@ function renderShopList() {
       }
       row.append(actions);
     }
+  } else if (openShopKind === 'ammo') {
+    addRow('🔩 Caja de Balas de Pistola (+48) · $80', 'Comprar', () => buyAmmo('pistol', 48, 80));
+    addRow('🔩 Munición de Revólver (+24) · $100', 'Comprar', () => buyAmmo('revolver', 24, 100));
+    addRow('🔩 Munición de Pistolas Duales (+72) · $130', 'Comprar', () => buyAmmo('duals', 72, 130));
+    addRow('🔩 Munición de AK-27 (+90) · $120', 'Comprar', () => buyAmmo('ak27', 90, 120));
+    addRow('🔩 Cartuchos de Escopeta (+24) · $150', 'Comprar', () => buyAmmo('shotgun', 24, 150));
+    addRow('🔩 Balas de Francotirador (+20) · $200', 'Comprar', () => buyAmmo('sniper', 20, 200));
+    addRow('🔩 Munición de Ametralladora (+200) · $300', 'Comprar', () => buyAmmo('mg', 200, 300));
   } else {
     for (const entry of ITEMS.filter((item) => item.type === 'tactic')) {
       const instant = entry.id === 'energy' || entry.id === 'vest';
@@ -1315,6 +1420,7 @@ function changeZone(nextZone) {
   parachuteActive = false;
   parachute.visible = false;
   if (nextZone === 'town') {
+    resetBattleCircle(performance.now());
     localRoot.position.set(0, 0, 10);
     verticalVelocity = 0;
     grounded = true;
@@ -1333,6 +1439,7 @@ function changeZone(nextZone) {
 
 function launchToTown() {
   zone = 'town';
+  resetBattleCircle(performance.now());
   parachuteActive = false;
   parachute.visible = false;
   localRoot.position.set(0, 40, 0);
@@ -2596,6 +2703,7 @@ function animate() {
   updateBots(dt, now);
   updateBombs(dt, now);
   updateFireZones(dt, now);
+  updateBattleCircle(now);
   updateAbility(now);
   refreshAbilityHud(now);
   jumpRing.scale.setScalar(1 + Math.sin(now / 300) * 0.04);

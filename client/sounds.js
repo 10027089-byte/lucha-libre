@@ -247,6 +247,12 @@ export function playDash() {
   tone({ type: 'sine', freq: 320, freqEnd: 720, duration: 0.14, volume: 0.12 });
 }
 
+export function playZoneAlarm() {
+  tone({ type: 'square', freq: 660, duration: 0.16, volume: 0.12 });
+  tone({ type: 'square', freq: 495, duration: 0.22, volume: 0.12, delay: 0.2 });
+  tone({ type: 'square', freq: 660, duration: 0.16, volume: 0.1, delay: 0.46 });
+}
+
 export function playEpicChord() {
   for (const [freq, volume] of [[261.63, 0.16], [329.63, 0.13], [392, 0.13], [523.25, 0.11], [659.25, 0.07]]) {
     tone({ type: 'sine', freq, duration: 2.8, volume });
