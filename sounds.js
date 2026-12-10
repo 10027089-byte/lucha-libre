@@ -145,3 +145,84 @@ export function playPurchase() {
 export function playError() {
   tone({ type: 'square', freq: 220, freqEnd: 140, duration: 0.18, volume: 0.14 });
 }
+
+export function playReloadClick(kind = 'mag') {
+  const presets = {
+    mag: { freq: 760, end: 440, burst: 3600, volume: 0.16 },
+    holster: { freq: 520, end: 340, burst: 2400, volume: 0.1 },
+    draw: { freq: 640, end: 420, burst: 3000, volume: 0.13 },
+  };
+  const preset = presets[kind] ?? presets.mag;
+  tone({ type: 'square', freq: preset.freq, freqEnd: preset.end, duration: 0.06, volume: preset.volume });
+  burst({ duration: 0.05, volume: preset.volume * 0.7, freq: preset.burst, q: 4 });
+}
+
+export function playBoltSlam() {
+  burst({ duration: 0.05, volume: 0.18, freq: 4400, q: 6 });
+  tone({ type: 'square', freq: 1000, freqEnd: 600, duration: 0.05, volume: 0.18, delay: 0.06 });
+  burst({ duration: 0.1, volume: 0.28, freq: 3000, freqEnd: 800, delay: 0.12, q: 3 });
+  tone({ type: 'triangle', freq: 230, freqEnd: 110, duration: 0.09, volume: 0.24, delay: 0.13 });
+}
+
+let wind = null;
+
+export function startWind() {
+  const ctxRef = audio();
+  if (!ctxRef || muted || wind) return;
+  const src = ctxRef.createBufferSource();
+  src.buffer = noise(ctxRef);
+  src.loop = true;
+  const filter = ctxRef.createBiquadFilter();
+  filter.type = 'bandpass';
+  filter.Q.value = 2.2;
+  filter.frequency.setValueAtTime(640, ctxRef.currentTime);
+  filter.frequency.linearRampToValueAtTime(980, ctxRef.currentTime + 2.4);
+  const gain = ctxRef.createGain();
+  gain.gain.setValueAtTime(0.0001, ctxRef.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.22, ctxRef.currentTime + 0.6);
+  src.connect(filter).connect(gain).connect(ctxRef.destination);
+  src.start();
+  wind = { src, gain };
+}
+
+export function stopWind() {
+  if (!wind) return;
+  const { src, gain } = wind;
+  wind = null;
+  const ctxRef = audio();
+  if (!ctxRef) {
+    try { src.stop(); } catch {}
+    return;
+  }
+  try {
+    gain.gain.cancelScheduledValues(ctxRef.currentTime);
+    gain.gain.setValueAtTime(Math.max(0.0001, gain.gain.value), ctxRef.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.0008, ctxRef.currentTime + 0.5);
+    src.stop(ctxRef.currentTime + 0.55);
+  } catch {
+    try { src.stop(); } catch {}
+  }
+}
+
+export function playParachuteOpen() {
+  burst({ duration: 0.5, volume: 0.42, freq: 1400, freqEnd: 260, q: 1.4 });
+  tone({ type: 'sine', freq: 160, freqEnd: 70, duration: 0.35, volume: 0.3 });
+  burst({ duration: 0.12, volume: 0.2, freq: 3800, freqEnd: 1200, delay: 0.05, q: 2 });
+}
+
+export function playDeepExplosion() {
+  burst({ duration: 1.2, volume: 0.7, freq: 700, freqEnd: 45 });
+  tone({ type: 'sine', freq: 95, freqEnd: 26, duration: 1.1, volume: 0.55 });
+  burst({ duration: 0.5, volume: 0.34, freq: 4800, freqEnd: 700, delay: 0.02, q: 0.7 });
+  burst({ duration: 0.7, volume: 0.2, freq: 420, freqEnd: 60, delay: 0.38 });
+  burst({ duration: 0.9, volume: 0.12, freq: 320, freqEnd: 50, delay: 0.8 });
+}
+
+export function playEpicChord() {
+  for (const [freq, volume] of [[261.63, 0.16], [329.63, 0.13], [392, 0.13], [523.25, 0.11], [659.25, 0.07]]) {
+    tone({ type: 'sine', freq, duration: 2.8, volume });
+    tone({ type: 'triangle', freq: freq * 2.002, duration: 2.4, volume: volume * 0.35, delay: 0.03 });
+  }
+  tone({ type: 'sine', freq: 130.81, duration: 3, volume: 0.2 });
+  burst({ duration: 1.4, volume: 0.08, freq: 2600, freqEnd: 600, q: 0.6 });
+}

@@ -5,6 +5,7 @@ import { ITEMS, ITEM_BY_ID } from './items.js';
 import * as sounds from './sounds.js';
 import { ABILITIES, ABILITY_BY_ID, RARITY_BY_ID, abilityDuration, upgradeCost, MAX_LEVEL } from './abilities.js';
 import { createVision } from './vision.js';
+import { createTrailer } from './cinematica.js';
 import * as Boxity from './boxity.js';
 import './styles.css';
 
@@ -2305,6 +2306,19 @@ Boxity.onPlayerLeave(() => {
   refreshHud();
 });
 
+const trailer = createTrailer({
+  scene,
+  camera,
+  playerRoot: localRoot,
+  head: local.head,
+  parachute,
+  rig: vision.rig.rig,
+  onDone: () => {
+    vision.yaw = 0;
+  },
+});
+if (trailer.shouldPlay()) trailer.start();
+
 function resize() {
   const width = window.innerWidth;
   const height = window.innerHeight;
@@ -2373,6 +2387,11 @@ function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
   const now = performance.now();
+  if (trailer.active) {
+    trailer.update(now);
+    renderer.render(scene, camera);
+    return;
+  }
   const movingForward = keys.has('KeyW') || keys.has('ArrowUp') || touchKeys.has('forward');
   const movingBack = keys.has('KeyS') || keys.has('ArrowDown') || touchKeys.has('back');
   const movingLeft = keys.has('KeyA') || keys.has('ArrowLeft') || touchKeys.has('left');
