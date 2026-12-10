@@ -1,6 +1,8 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { WEAPONS, WEAPON_BY_ID } from './weapons.js';
 import { ITEMS, ITEM_BY_ID } from './items.js';
+import * as sounds from './sounds.js';
 import { ABILITIES, ABILITY_BY_ID, RARITY_BY_ID, abilityDuration, upgradeCost, MAX_LEVEL } from './abilities.js';
 import { createVision } from './vision.js';
 import * as Boxity from './boxity.js';
@@ -557,6 +559,38 @@ parkedCar(28, 25.8, 0xe9b23c);
 parkedCar(-28, 22.2, 0x4da35a);
 parkedCar(2.2, -12.4, 0x2e6dd8, true);
 
+// Fusión de geometrías estáticas del pueblo por material para reducir draw calls.
+function mergeTownGeometries(group) {
+  group.updateWorldMatrix(true, true);
+  const buckets = new Map();
+  const meshes = [];
+  group.traverse((node) => {
+    if (node.isMesh && !node.userData.weaponId) meshes.push(node);
+  });
+  for (const mesh of meshes) {
+    const geometry = mesh.geometry.clone().applyMatrix4(mesh.matrixWorld);
+    const key = mesh.material.uuid;
+    if (!buckets.has(key)) buckets.set(key, { material: mesh.material, geometries: [], casts: false });
+    const bucket = buckets.get(key);
+    bucket.geometries.push(geometry);
+    bucket.casts = bucket.casts || mesh.castShadow;
+  }
+  for (const mesh of meshes) {
+    mesh.removeFromParent();
+    mesh.geometry.dispose();
+  }
+  for (const { material, geometries, casts } of buckets.values()) {
+    const merged = geometries.length > 1 ? mergeGeometries(geometries) : geometries[0];
+    if (!merged) continue;
+    const mesh = new THREE.Mesh(merged, material);
+    mesh.castShadow = casts;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    for (const geometry of geometries) if (geometry !== merged) geometry.dispose();
+  }
+}
+mergeTownGeometries(townGroup);
+
 function resolveCollisions(pos) {
   const headY = pos.y + 1.7;
   for (const collider of boxColliders) {
@@ -815,6 +849,10 @@ const ui = {
   dev: document.querySelector('#dev-simulate'),
   practice: document.querySelector('#practice-bots'),
   hotbarSlots: Array.from(document.querySelectorAll('.hotbar-slot')),
+  mute: document.querySelector('#mute'),
+  crosshair: document.querySelector('#crosshair'),
+  damageIndicator: document.querySelector('#damage-indicator'),
+  damageVignette: document.querySelector('#damage-vignette'),
 };
 
 const SLOT_SHORT = {
@@ -829,6 +867,12 @@ for (const slot of ui.hotbarSlots) {
     event.preventDefault();
     selectSlot(slot.dataset.slot);
   }, { passive: false });
+}
+
+if (ui.mute) {
+  ui.mute.addEventListener('click', () => {
+    ui.mute.textContent = sounds.toggleMuted() ? '\ud83d\udd07' : '\ud83d\udd0a';
+  });
 }
 
 function ammoText(gunId) {
@@ -896,6 +940,7 @@ function buyAmmo(gunId, amount, price) {
   }
   profile.money -= price;
   profile.ammo[gunId].reserve += amount;
+  sounds.playPurchase();
   persist();
   refreshHud();
   renderShopList();
@@ -916,6 +961,7 @@ function buyWeapon(entry, owned, killsLocked) {
     profile.ownedWeapons.push(entry.id);
     const defaults = GUN_DEFAULTS[entry.id];
     if (defaults) profile.ammo[entry.id] = { mag: defaults.mag, reserve: defaults.reserve };
+    sounds.playPurchase();
   }
   if (entry.type === 'gun') {
     if (entry.category === 'pistols') {
@@ -943,6 +989,7 @@ function buyAbility(ability) {
   }
   if (ability.price) profile.money -= ability.price;
   profile.abilities[ability.id] = 1;
+  sounds.playPurchase();
   profile.equippedAbility = ability.id;
   abilityState.readyAt = 0;
   persist();
@@ -966,6 +1013,7 @@ function upgradeAbility(ability, level, cost) {
   }
   profile.money -= cost;
   profile.abilities[ability.id] = level + 1;
+  sounds.playPurchase();
   persist();
   refreshHud();
   renderShopList();
@@ -1094,6 +1142,7 @@ function renderShopList() {
           }
         } else {
           profile.supplies[entry.id] = (profile.supplies[entry.id] ?? 0) + 1;
+          sounds.playPurchase();
           showToast(`${entry.name} comprado (llevas ${profile.supplies[entry.id]}).`);
         }
         persist();
@@ -1244,6 +1293,7 @@ function addBot(index, position, practice = false) {
 function startFight() {
   if (fightOpen) return;
   fightOpen = true;
+  sounds.playBell();
   for (let index = others.length - 1; index >= 0; index -= 1) {
     if (others[index].practice) continue;
     scene.remove(others[index].root);
@@ -1318,8 +1368,11 @@ function meleeAttack() {
   if (now < attackAt) return;
   attackAt = now + Math.max(230, weapon.cooldown + (belt.cooldown ?? 0));
   vision.rig.play('attack', now);
+  sounds.playMelee(false);
   const target = nearestOpponent(weapon.reach + belt.reach);
   if (!target || zone !== 'town') return;
+  sounds.playMelee(true);
+  spawnSparks(target.opponent.root.position.clone().setY(target.opponent.root.position.y + 1.1), 0xc23b3b, 8, 2.4);
   let damage = effectiveDamage();
   if (abilityActive('fury')) damage = Math.round(damage * 1.5);
   if (abilityActive('godmode')) damage *= 2;
@@ -1393,6 +1446,9 @@ function shoot(gun) {
   ammo.mag -= 1;
   if (ammo.mag <= 0 && ammo.reserve > 0) reload();
   vision.rig.play('shoot', now);
+  sounds.playShot(gun.id);
+  const raycaster = new THREE.Raycaster();
+  raycaster.far = gun.range;
   const origin = camera.getWorldPosition(new THREE.Vector3());
   const baseDirection = camera.getWorldDirection(new THREE.Vector3());
   const flashMesh = vision.rig.weapon?.userData.flash;
@@ -1431,15 +1487,30 @@ function shoot(gun) {
         hitDistance = along;
       }
     }
-    spawnTracer(start, origin.clone().addScaledVector(direction, hitDistance));
+    const tracerEnd = origin.clone().addScaledVector(direction, hitDistance);
+    if (!target && zone === 'town') {
+      raycaster.set(origin, direction);
+      const wallHit = raycaster.intersectObject(townGroup, true).find((hit) => !hit.object.userData.weaponId);
+      if (wallHit && wallHit.distance < hitDistance) {
+        hitDistance = wallHit.distance;
+        tracerEnd.copy(wallHit.point);
+        spawnSparks(wallHit.point, 0xffd24b, 6, 3.2);
+      }
+    }
+    spawnTracer(start, tracerEnd);
     if (!target) continue;
-    let damage = Math.round(gun.damage * (1 + profile.rebirths * 0.2));
+    let damage = gun.damage * (1 + profile.rebirths * 0.2);
+    if (gun.id === 'shotgun') damage *= hitDistance <= 8 ? 1 : Math.max(0.35, 1 - (hitDistance - 8) * 0.0325);
+    if (gun.id === 'sniper') damage *= hitDistance >= 50 ? 1.4 : hitDistance <= 15 ? 0.7 : 1;
+    damage = Math.round(damage);
     if (abilityActive('fury')) damage = Math.round(damage * 1.5);
     if (abilityActive('godmode')) damage *= 2;
     damageByTarget.set(target, (damageByTarget.get(target) ?? 0) + damage);
   }
   for (const [target, damage] of damageByTarget) {
     target.health -= damage;
+    spawnSparks(target.root.position.clone().setY(target.root.position.y + 1.1), 0xc23b3b, 8, 2.6);
+    sounds.playHitConfirm();
     if (abilityActive('vampire')) healPlayer(Math.round(damage * 0.5));
     if (target.health <= 0) {
       defeatOpponent(target, now);
@@ -1475,6 +1546,7 @@ function reload() {
   reloading = true;
   reloadDoneAt = performance.now() + 1400;
   vision.rig.play('reload', performance.now());
+  sounds.playReload();
   showToast('🔄 Recargando...');
 }
 
@@ -1488,7 +1560,10 @@ function healPlayer(amount) {
   profile.health = Math.min(profile.maxHealth, profile.health + amount);
 }
 
-function takeDamage(amount) {
+function takeDamage(amount, sourcePos = null) {
+  sounds.playHurt();
+  flashVignette();
+  showDamageDirection(sourcePos);
   if (abilityActive('godmode')) {
     refreshHud();
     return;
@@ -1547,6 +1622,82 @@ function abilityActive(id, now = performance.now()) {
 function addEffect(mesh, life, growScale = 1) {
   scene.add(mesh);
   visualEffects.push({ mesh, expires: performance.now() + life, growScale });
+}
+
+const particleMats = new Map();
+function particleMaterial(color, opacity = 1) {
+  const key = `${color}|${opacity}`;
+  if (!particleMats.has(key)) {
+    particleMats.set(key, new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity }));
+  }
+  return particleMats.get(key);
+}
+
+function spawnSparks(position, color, count, speed) {
+  for (let i = 0; i < count; i += 1) {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.06), particleMaterial(color));
+    mesh.position.copy(position);
+    const angle = Math.random() * Math.PI * 2;
+    visualEffects.push({
+      mesh,
+      expires: performance.now() + 380 + Math.random() * 280,
+      velocity: new THREE.Vector3(Math.cos(angle) * speed * Math.random(), 1.6 + Math.random() * 2.6, Math.sin(angle) * speed * Math.random()),
+      spin: new THREE.Vector3(Math.random() * 9, Math.random() * 9, Math.random() * 9),
+      sharedMaterial: true,
+    });
+    scene.add(mesh);
+  }
+}
+
+function spawnExplosion(x, y, z) {
+  sounds.playExplosion();
+  const shock = new THREE.Mesh(
+    new THREE.RingGeometry(0.6, 1, 28),
+    new THREE.MeshBasicMaterial({ color: 0xffe2a8, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false }),
+  );
+  shock.rotation.x = -Math.PI / 2;
+  shock.position.set(x, y + 0.15, z);
+  visualEffects.push({ mesh: shock, expires: performance.now() + 480, growScale: 7, fade: 1.8 });
+  scene.add(shock);
+  for (let i = 0; i < 7; i += 1) {
+    const angle = Math.random() * Math.PI * 2;
+    const mesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.32 + Math.random() * 0.3, 8, 6),
+      new THREE.MeshBasicMaterial({ color: 0x51565c, transparent: true, opacity: 0.55 }),
+    );
+    mesh.position.set(x + Math.cos(angle) * 0.7, y + 0.6 + Math.random() * 0.8, z + Math.sin(angle) * 0.7);
+    visualEffects.push({
+      mesh,
+      expires: performance.now() + 900 + Math.random() * 500,
+      growScale: 2.2,
+      velocity: new THREE.Vector3(Math.cos(angle) * 1.6, 1.4 + Math.random() * 1.2, Math.sin(angle) * 1.6),
+      gravity: 0.6,
+      fade: 0.7,
+    });
+    scene.add(mesh);
+  }
+  spawnSparks(new THREE.Vector3(x, y + 1, z), 0xffa53d, 14, 5);
+}
+
+function flashVignette() {
+  if (!ui.damageVignette) return;
+  ui.damageVignette.classList.add('active');
+  clearTimeout(ui.damageVignette._hideTimer);
+  ui.damageVignette._hideTimer = setTimeout(() => ui.damageVignette.classList.remove('active'), 320);
+}
+
+function showDamageDirection(sourcePos) {
+  if (!ui.damageIndicator || !sourcePos) return;
+  const dx = sourcePos.x - localRoot.position.x;
+  const dz = sourcePos.z - localRoot.position.z;
+  const forwardX = -Math.sin(vision.yaw);
+  const forwardZ = -Math.cos(vision.yaw);
+  const dot = forwardX * dx + forwardZ * dz;
+  const cross = forwardX * dz - forwardZ * dx;
+  ui.damageIndicator.style.transform = `rotate(${Math.atan2(cross, dot)}rad)`;
+  ui.damageIndicator.classList.add('visible');
+  clearTimeout(ui.damageIndicator._hideTimer);
+  ui.damageIndicator._hideTimer = setTimeout(() => ui.damageIndicator.classList.remove('visible'), 650);
 }
 
 function forwardVector() {
@@ -1886,7 +2037,7 @@ function updateFireZones(dt, now) {
     if (zone === 'town'
       && Math.hypot(localRoot.position.x - center.x, localRoot.position.z - center.z) <= fireZone.config.burnRadius
       && Math.abs(localRoot.position.y - center.y) < 2.2) {
-      takeDamage(fireZone.config.burnDamage);
+      takeDamage(fireZone.config.burnDamage, center);
     }
     for (const opponent of others) {
       if (!opponent.alive) continue;
@@ -1908,6 +2059,7 @@ function detonate(bomb, now) {
   flash.position.set(center.x, center.y + 0.9, center.z);
   scene.add(flash);
   bomb.flash = flash;
+  spawnExplosion(center.x, center.y, center.z);
   bomb.mesh.visible = false;
   if (bomb.zoneMesh) bomb.zoneMesh.visible = false;
   for (const opponent of others) {
@@ -1918,7 +2070,7 @@ function detonate(bomb, now) {
     if (opponent.health <= 0) defeatOpponent(opponent, now);
   }
   const playerDistance = Math.hypot(localRoot.position.x - center.x, localRoot.position.z - center.z);
-  if (playerDistance <= config.blastRadius) takeDamage(config.blastDamage);
+  if (playerDistance <= config.blastRadius) takeDamage(config.blastDamage, center);
   persist();
   refreshHud();
   showToast(bomb.itemId === 'c4' ? '\ud83d\udce1 \u00a1La C4 estall\u00f3!' : '\ud83d\udca5 \u00a1La explosi\u00f3n estall\u00f3!');
@@ -2228,11 +2380,11 @@ function updateBots(dt, now) {
           opponent.root.position.clone().setY(opponent.root.position.y + 1.3),
           localRoot.position.clone().setY(localRoot.position.y + 1.2),
         );
-        takeDamage(opponent.damage);
+        takeDamage(opponent.damage, opponent.root.position);
       }
     } else if (!abilityState.data.decoy && now > opponent.nextAttack) {
       opponent.nextAttack = now + 1400;
-      takeDamage(opponent.damage);
+      takeDamage(opponent.damage, opponent.root.position);
     }
   }
 }
@@ -2251,6 +2403,8 @@ function animate() {
   adsActive = (aimHeld || keys.has('KeyE')) && Boolean(gunHeld) && zone === 'town' && !openShopKind;
   const sprinting = (keys.has('ShiftLeft') || keys.has('ShiftRight')) && (forward !== 0 || sideways !== 0) && !adsActive;
   const speed = 5.5 * (sprinting ? 1.45 : 1) * (now < energyUntil ? 1.35 : 1) * (abilityActive('godmode', now) ? 1.25 : 1);
+  const crosshairGap = Math.round(Math.max(3, 4 + (Math.abs(forward) + Math.abs(sideways)) * 2.5 + (sprinting ? 4 : 0) + (vision.rig.smoothKick ?? 0) * 9 - (adsActive ? 3 : 0)));
+  if (ui.crosshair) ui.crosshair.style.setProperty('--gap', `${crosshairGap}px`);
   const length = Math.hypot(forward, sideways) || 1;
   const yaw = vision.yaw;
   localRoot.position.x += (-Math.sin(yaw) * forward + Math.cos(yaw) * sideways) / length * speed * dt;
@@ -2372,8 +2526,9 @@ function animate() {
       visualEffects.splice(index, 1);
     } else {
       if (effect.growScale > 1) effect.mesh.scale.addScalar((effect.growScale - 1) * dt * 4);
+      if (effect.fade) effect.mesh.material.opacity = Math.max(0, effect.mesh.material.opacity - dt * effect.fade);
       if (effect.velocity) {
-        effect.velocity.y -= 9 * dt;
+        effect.velocity.y -= (effect.gravity ?? 9) * dt;
         effect.mesh.position.addScaledVector(effect.velocity, dt);
         effect.mesh.rotation.x += effect.spin.x * dt;
         effect.mesh.rotation.y += effect.spin.y * dt;

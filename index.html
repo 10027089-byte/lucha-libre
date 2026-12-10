@@ -25,6 +25,7 @@
           <span id="ability">⚡ [F] —</span>
           <span>🎯 <b id="ammo">—</b></span>
           <span><button id="rebirth" class="small-button">🔄 Renacer</button> <b id="rebirths">0</b></span>
+          <span><button id="mute" class="small-button">🔊</button></span>
         </div>
         <div class="location">
           <b id="zone">Lobby en el Cielo</b>
@@ -58,6 +59,9 @@
         <div id="move-pad"><button data-move="forward">▲</button><button data-move="left">◀</button><button data-move="back">▼</button><button data-move="right">▶</button></div>
         <div id="fight-pad"><button data-action="slot">🔁</button><button data-action="ability">⚡</button><button data-supply="medkit">🩹</button><button data-supply="bomb">🧨</button><button data-action="parachute">🪂</button><button data-action="aim">🎯</button><button data-action="reload">🔄</button><button data-action="attack">👊</button><button data-action="interact">✋</button><button data-action="jump">⬆</button></div>
       </div>
+      <div id="damage-vignette"></div>
+      <div id="damage-indicator"></div>
+      <div id="crosshair"><span></span><span></span><span></span><span></span></div>
       <div id="toast" role="status"></div>
     </main>
     <script type="module" src="/game.js"></script>

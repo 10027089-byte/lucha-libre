@@ -605,7 +605,7 @@ export const WEAPONS = [
   { id: 'revolver', name: '💥 Revólver Pesado', type: 'gun', category: 'pistols', damage: 42, mag: 6, fireRate: 650, range: 70, auto: false, price: 650, createMesh: makeRevolver },
   { id: 'duals', name: '🔱 Pistolas Duales', type: 'gun', category: 'pistols', damage: 11, mag: 24, fireRate: 150, range: 55, auto: true, price: 1400, createMesh: makeDuals },
   { id: 'ak27', name: '🔥 AK-27', type: 'gun', category: 'rifles', damage: 9, mag: 30, fireRate: 110, range: 80, auto: true, price: 0, createMesh: makeAK },
-  { id: 'shotgun', name: '💥 Escopeta de Corredera', type: 'gun', category: 'rifles', damage: 9, pellets: 6, spread: 0.09, mag: 6, fireRate: 950, range: 28, auto: false, price: 2500, createMesh: makeShotgun },
+  { id: 'shotgun', name: '💥 Escopeta de Corredera', type: 'gun', category: 'rifles', damage: 11, pellets: 6, spread: 0.09, mag: 6, fireRate: 950, range: 28, auto: false, price: 2500, createMesh: makeShotgun },
   { id: 'sniper', name: '🎯 Rifle Francotirador', type: 'gun', category: 'rifles', damage: 95, mag: 5, fireRate: 1500, range: 130, auto: false, price: 6000, createMesh: makeSniper },
   { id: 'mg', name: '⚙️ Ametralladora Pesada', type: 'gun', category: 'rifles', damage: 12, mag: 100, fireRate: 85, range: 80, auto: true, requiredKills: 2000, price: 100000, createMesh: makeMinigun },
   { id: 'fists', name: 'Puños / Muñequeras', type: 'melee', category: 'melee', damage: 8, reach: 1.7, cooldown: 440, price: 0, createMesh: makeWraps },

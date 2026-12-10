@@ -73,4 +73,15 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   #portal { bottom: 179px; }
   #dev-simulate { right: 8px; bottom: 142px; font-size: .65rem; }
   #practice-bots { right: 8px; bottom: 178px; font-size: .65rem; }
-}
+}#crosshair { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; --gap: 6px; z-index: 5; }
+#crosshair span { position: absolute; background: #f5f7fa; box-shadow: 0 0 3px #0009; border-radius: 1px; }
+#crosshair span:nth-child(1) { width: 2px; height: 9px; left: -1px; top: calc(-9px - var(--gap)); }
+#crosshair span:nth-child(2) { width: 2px; height: 9px; left: -1px; top: var(--gap); }
+#crosshair span:nth-child(3) { width: 9px; height: 2px; top: -1px; left: calc(-9px - var(--gap)); }
+#crosshair span:nth-child(4) { width: 9px; height: 2px; top: -1px; left: var(--gap); }
+#damage-vignette { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .3s; box-shadow: inset 0 0 90px 30px #c1121f99; }
+#damage-vignette.active { opacity: 1; transition: opacity .06s; }
+#damage-indicator { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; opacity: 0; transition: opacity .35s; }
+#damage-indicator.visible { opacity: .95; transition: opacity .04s; }
+#damage-indicator::before { content: ''; position: absolute; left: -14px; top: -110px; border-left: 14px solid transparent; border-right: 14px solid transparent; border-bottom: 22px solid #e63946; filter: drop-shadow(0 0 6px #e6394688); }
+#mute { opacity: .85; }
