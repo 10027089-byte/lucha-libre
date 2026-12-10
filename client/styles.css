@@ -7,6 +7,7 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body, #game { width: 100%; height: 100%; margin: 0; overflow: hidden; }
 body { background: #9bd9ff; }
 button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }

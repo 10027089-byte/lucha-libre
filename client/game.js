@@ -2430,6 +2430,18 @@ document.addEventListener('keyup', (event) => {
 });
 window.addEventListener('blur', () => { keys.clear(); touchKeys.clear(); aimHeld = false; attackHeld = false; });
 canvas.addEventListener('contextmenu', (event) => event.preventDefault());
+canvas.addEventListener('mousedown', () => {
+  window.focus();
+  if (openShopKind || podiumOpen || trailer.active || dying) return;
+  if (window.matchMedia?.('(pointer: coarse)')?.matches && !document.pointerLockElement) return;
+  if (document.pointerLockElement !== canvas) {
+    try {
+      const lockRequest = canvas.requestPointerLock();
+      lockRequest?.catch?.(() => {});
+    } catch {}
+  }
+});
+document.addEventListener('pointerdown', () => window.focus(), { capture: true });
 canvas.addEventListener('mousedown', (event) => {
   if (event.button === 0) setAction('attack', true);
   if (event.button === 2) setAction('aim', true);
@@ -2557,7 +2569,7 @@ Boxity.onReset(() => {
 });
 Boxity.onEmote((data) => {
   vision.rig.play('emote', performance.now());
-  const remote = typeof data === 'object' && data?.playerId ? Boxity.getRoomPlayers?.().find((entry) => entry.id === data.playerId) : null;
+  const remote = typeof data === 'object' && data?.playerId ? (Boxity.getRoomPlayers?.() ?? []).find((entry) => entry.id === data.playerId) : null;
   if (remote?.outfit) Boxity.dressOutfit(remote.outfit);
 });
 Boxity.onPlayerJoin((remote) => {
@@ -2594,11 +2606,25 @@ const trailer = createTrailer({
   rig: vision.rig.rig,
   onDone: () => {
     vision.yaw = 0;
+    window.focus();
+    reclaimControl();
     Boxity.gameplayStart();
   },
 });
+let trailerStartedAt = 0;
+function reclaimControl() {
+  window.focus();
+  if (openShopKind || podiumOpen || dying || trailer.active) return;
+  if (window.matchMedia?.('(pointer: coarse)')?.matches) return;
+  if (document.pointerLockElement === canvas) return;
+  try {
+    const lockRequest = canvas.requestPointerLock();
+    lockRequest?.catch?.(() => {});
+  } catch {}
+}
 if (trailer.shouldPlay()) {
   Boxity.gameplayStop();
+  trailerStartedAt = performance.now();
   trailer.start();
 }
 
@@ -2672,11 +2698,26 @@ function animate() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const now = performance.now();
   if (trailer.active) {
-    trailer.update(now);
+    if (trailerStartedAt && now - trailerStartedAt > 26000) {
+      try { trailer.skip?.(); } catch {}
+    } else {
+      try {
+        trailer.update(now);
+      } catch {
+        try { trailer.skip?.(); } catch {}
+      }
+    }
     renderer.render(scene, camera);
     return;
   }
   if (dying) {
+    if (!deathStartAt || now - deathStartAt > 3000) {
+      dying = false;
+      camera.rotation.z = 0;
+      if (vision.rig.rig) vision.rig.rig.visible = true;
+      respawn();
+      return;
+    }
     const t = Math.min(1, (now - deathStartAt) / 1100);
     const ease = t * t * (3 - 2 * t);
     camera.rotation.z = ease * 0.5;
