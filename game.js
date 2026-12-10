@@ -847,7 +847,6 @@ const ui = {
   portal: document.querySelector('#portal'),
   toast: document.querySelector('#toast'),
   dev: document.querySelector('#dev-simulate'),
-  practice: document.querySelector('#practice-bots'),
   hotbarSlots: Array.from(document.querySelectorAll('.hotbar-slot')),
   mute: document.querySelector('#mute'),
   crosshair: document.querySelector('#crosshair'),
@@ -2281,25 +2280,6 @@ ui.dev.addEventListener('click', () => {
   roomSize = 3;
   refreshHud();
   startFight();
-});
-ui.practice.hidden = !Boxity.isCreator();
-ui.practice.addEventListener('click', () => {
-  practiceMode = !practiceMode;
-  ui.practice.textContent = practiceMode ? '🤖 4 Bots de Práctica: ON' : '🤖 4 Bots de Práctica: OFF';
-  if (practiceMode) {
-    for (let index = 0; index < 4; index += 1) {
-      addBot(index, { x: Math.random() * 18 - 9, y: 0, z: Math.random() * 18 - 9 }, true);
-    }
-    showToast('🤖 4 bots de práctica te esperan en el pueblo.');
-  } else {
-    for (let index = others.length - 1; index >= 0; index -= 1) {
-      if (!others[index].practice) continue;
-      scene.remove(others[index].root);
-      others.splice(index, 1);
-    }
-    showToast('Bots de práctica desactivados.');
-  }
-  refreshHud();
 });
 ui.rebirth.addEventListener('click', () => {
   if (profile.money < 1500) {
