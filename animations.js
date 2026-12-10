@@ -229,11 +229,27 @@ export function createFirstPersonRig(camera) {
     update(now = performance.now()) {
       const dt = Math.min(0.05, Math.max(0.001, (now - this.lastNow) / 1000));
       this.lastNow = now;
-      const elapsed = (now - this.actionStarted) / 1000;
+      const STEP = 1000 / 40;
+      if (this.stepClock === undefined) {
+        this.stepClock = now - STEP;
+        this.stepAccum = STEP;
+      }
+      this.stepAccum = Math.min(this.stepAccum + dt * 1000, STEP * 3);
+      while (this.stepAccum >= STEP) {
+        this.stepAccum -= STEP;
+        this.stepClock += STEP;
+      }
+      const animNow = this.stepClock;
+      const elapsed = Math.max(0, (animNow - this.actionStarted) / 1000);
       const fadeDurations = { block: 0.16, shoot: 0.16, equip: 0.35, attack: 0.3, land: 0.28 };
-      const fade = Math.max(0, 1 - elapsed / (fadeDurations[this.action] ?? 0.3));
-      const shootK = this.action === 'shoot' && fade > 0
+      const rawFade = Math.max(0, 1 - elapsed / (fadeDurations[this.action] ?? 0.3));
+      const rawKick = this.action === 'shoot' && rawFade > 0
         ? Math.sin(Math.min(1, elapsed / 0.12) * Math.PI) : 0;
+      const blend = Math.min(1, dt * 40);
+      this.smoothFade = (this.smoothFade ?? 0) + (rawFade - (this.smoothFade ?? 0)) * blend;
+      this.smoothKick = (this.smoothKick ?? 0) + (rawKick - (this.smoothKick ?? 0)) * blend;
+      const fade = this.smoothFade;
+      const shootK = this.smoothKick;
 
       this.leftArm.rotation.set(0, 0, 0);
       this.rightArm.rotation.set(0, 0, 0);
@@ -256,7 +272,7 @@ export function createFirstPersonRig(camera) {
       const ads = this.ads ?? 0;
       const move = Math.min(this.move ?? 0, 1.6);
       const walkAmp = Math.min(1, move);
-      const walkPhase = now / (move > 1.2 ? 105 : 165);
+      const walkPhase = animNow / (move > 1.2 ? 105 : 165);
       if (this.action === 'reload') {
         const tilt = smooth(0, 0.35, elapsed) - smooth(1.15, 1.4, elapsed);
         reloadTilt = tilt * 0.55;
@@ -272,14 +288,14 @@ export function createFirstPersonRig(camera) {
 
       if (this.weapon && this.weaponBase) {
         const base = this.weaponBase;
-        const recoilZ = shootK * 0.027;
+        const recoilZ = shootK * 0.007;
         const jitter = (this.action === 'reload' && magDrop > 0.3 && magDrop < 0.95)
-          ? Math.sin(now / 24) * 0.006 : 0;
+          ? Math.sin(animNow / 24) * 0.006 : 0;
         this.weapon.position.x = base.pos[0] + (0.02 - base.pos[0]) * ads - this.swayX * 0.0004;
-        this.weapon.position.y = base.pos[1] + (0.09 - base.pos[1]) * ads + Math.sin(now / 620) * 0.004;
+        this.weapon.position.y = base.pos[1] + (0.09 - base.pos[1]) * ads + Math.sin(animNow / 620) * 0.004;
         this.weapon.position.z = base.pos[2] + recoilZ
           + Math.sin(walkPhase + Math.PI) * 0.025 * walkAmp + jitter;
-        this.weapon.rotation.x = base.rot[0] + reloadTilt - shootK * 0.048 + this.swayY * 0.0008;
+        this.weapon.rotation.x = base.rot[0] + reloadTilt - shootK * 0.012 + this.swayY * 0.0008;
         this.weapon.rotation.y = base.rot[1] * (1 - ads) + this.swayX * 0.0008;
         this.weapon.rotation.z = base.rot[2] + 0.3 * (this.action === 'reload' ? reloadTilt / 0.55 : 0) * 0.5 + dualRoll;
       }
@@ -313,10 +329,10 @@ export function createFirstPersonRig(camera) {
         this.leftArm.rotation.x = -0.45;
         this.rightArm.rotation.x = -0.45;
       } else if (this.action === 'shoot' && fade > 0) {
-        this.rightArm.position.z += 0.042 * shootK;
-        this.rightArm.rotation.x -= 0.126 * shootK;
-        this.leftArm.position.z += 0.024 * shootK;
-        this.leftArm.rotation.x -= 0.066 * shootK;
+        this.rightArm.position.z += 0.011 * shootK;
+        this.rightArm.rotation.x -= 0.032 * shootK;
+        this.leftArm.position.z += 0.006 * shootK;
+        this.leftArm.rotation.x -= 0.017 * shootK;
       } else if (this.action === 'equip' && fade > 0) {
         const drop = Math.max(0, 1 - elapsed / 0.32);
         this.rightArm.position.y -= 0.3 * drop;
@@ -375,13 +391,13 @@ export function createFirstPersonRig(camera) {
         this.rightArm.position.y += Math.abs(Math.sin(walkPhase)) * 0.02 * walkAmp;
         this.leftArm.position.x += Math.sin(walkPhase) * 0.045 * walkAmp;
       }
-      this.leftArm.position.y += Math.sin(now / 900) * 0.006;
-      this.rightArm.position.y += Math.sin(now / 900 + 0.8) * 0.006;
+      this.leftArm.position.y += Math.sin(animNow / 900) * 0.006;
+      this.rightArm.position.y += Math.sin(animNow / 900 + 0.8) * 0.006;
       const bob = this.bob ?? 0;
-      this.rig.rotation.z = bob > 0 ? Math.sin(now / 190) * 0.012 * bob : 0;
+      this.rig.rotation.z = bob > 0 ? Math.sin(animNow / 190) * 0.012 * bob : 0;
       if (bob > 0) {
-        this.leftArm.position.y += Math.sin(now / 95) * 0.03 * bob;
-        this.rightArm.position.y += Math.sin(now / 95 + 1.7) * 0.03 * bob;
+        this.leftArm.position.y += Math.sin(animNow / 95) * 0.03 * bob;
+        this.rightArm.position.y += Math.sin(animNow / 95 + 1.7) * 0.03 * bob;
       }
       this.rig.rotation.x = -this.swayY * 0.0016;
       this.rig.rotation.y = -this.swayX * 0.0016;
