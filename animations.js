@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-const ARM_HOME = { x: 0.38, y: -0.36, z: -0.18 };
+const ARM_HOME = { x: 0.34, y: -0.3, z: -0.18 };
 const FIST_REACH = 0.6;
 
 function gripWorldOffset(offset, scale, rotation) {
@@ -136,13 +136,13 @@ export function createFirstPersonRig(camera) {
     lastNow: performance.now(),
     setWeapon(mesh, preset = 'item') {
       const presets = {
-        gun1h: { scale: 1.81, grip: [0, -0.11, 0.05], rot: [0.04, -0.15, 0.05], twoHanded: false },
-        gun2h: { scale: 1.81, grip: [0, -0.11, 0.05], foregrip: [0, 0.02, -0.32], rot: [0.04, -0.38, 0.05], leftRot: [0.14, -0.55, -0.28], twoHanded: true },
-        duals: { scale: 1.81, grip: [0.06, -0.11, 0.045], foregrip: [-0.06, -0.11, 0.045], rot: [0.04, -0.2, 0.05], twoHanded: true },
+        gun1h: { scale: 1.81, grip: [0, -0.11, 0.05], rot: [0.04, 0.18, 0.05], twoHanded: false },
+        gun2h: { scale: 1.81, grip: [0, -0.11, 0.05], foregrip: [0, 0.02, -0.32], rot: [0.04, 0.38, 0.05], leftRot: [0.14, -0.55, -0.28], twoHanded: true },
+        duals: { scale: 1.81, grip: [0.06, -0.11, 0.045], foregrip: [-0.06, -0.11, 0.045], rot: [0.04, 0.12, 0.05], twoHanded: true },
         melee: { scale: 1.19, grip: [0, -0.1, 0.18], rot: [0.42, -0.2, 0.12], twoHanded: false },
         melee2h: { scale: 1.19, grip: [0, -0.15, 0.1], foregrip: [0, -0.13, 0.3], rot: [0.35, -0.3, 0.1], twoHanded: true },
         chair: { scale: 1.0, grip: [0.17, 0.02, 0.06], foregrip: [-0.17, 0.02, 0.06], rot: [0.12, -0.22, 0.04], twoHanded: true },
-        item: { scale: 1.63, grip: [0, -0.06, 0], rot: [0.12, 0, 0], twoHanded: false },
+        item: { scale: 1.63, grip: [0, -0.12, 0.02], rot: [0.12, 0, 0], twoHanded: false },
       };
       const base = presets[preset] ?? presets.item;
       const config = { ...base };
@@ -330,15 +330,14 @@ export function createFirstPersonRig(camera) {
         this.leftArm.position.set(-0.42, -0.6, -0.28);
         this.leftArm.rotation.set(0.4, 0.15, -0.1);
         curlHand(this.leftArm, 0.5);
-        if (this.presetName === 'gun1h') this.rightArm.userData.fist.rotation.z = 0.3;
       }
       if (!this.weapon && this.action === 'idle') {
-        this.rightArm.position.set(0.3, -0.24, -0.16);
-        this.leftArm.position.set(-0.3, -0.24, -0.16);
-        this.rightArm.rotation.x = -1.15;
-        this.leftArm.rotation.x = -1.15;
-        this.rightArm.rotation.z = 0.25;
-        this.leftArm.rotation.z = -0.25;
+        this.rightArm.position.set(0.3, -0.58, -0.2);
+        this.leftArm.position.set(-0.3, -0.58, -0.2);
+        this.rightArm.rotation.x = 0.9;
+        this.leftArm.rotation.x = 0.9;
+        this.rightArm.rotation.z = -0.15;
+        this.leftArm.rotation.z = 0.15;
       }
 
       const adsEase = ads * (1 - magDrop * 0.9);
