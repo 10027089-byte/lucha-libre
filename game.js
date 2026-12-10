@@ -2142,9 +2142,10 @@ function animate() {
           changeZone('sky');
           showToast('💥 ¡Te rompiste las patas al caer sin paracaídas!');
         } else if (fallDistance > 6 && !safeFall) {
-          const fallDamage = Math.round((fallDistance - 6) * 5);
-          takeDamage(fallDamage);
-          showToast('⚠️ ¡Daño por caída! -' + fallDamage + ' HP');
+          const healthBefore = profile.health;
+          takeDamage(Math.round((fallDistance - 6) * 5));
+          const fallDmg = healthBefore - profile.health;
+          if (fallDmg > 0) showToast('⚠️ ¡Daño por caída! -' + fallDmg + ' HP');
         }
         safeFall = false;
       }

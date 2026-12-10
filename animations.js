@@ -12,7 +12,7 @@ function gripWorldOffset(offset, scale, rotation) {
 function leftAnchorPose(state) {
   const weapon = state.weapon;
   if (!weapon || !state.twoHanded || !state.weaponBase) return null;
-  const rot = new THREE.Euler(0.12, -0.5, 0.15);
+  const rot = state.leftAnchorRot ?? new THREE.Euler(0.12, -0.5, 0.15);
   const reach = new THREE.Vector3(0, 0, -FIST_REACH).applyEuler(rot);
   const target = state.foregripLocal
     ? state.foregripLocal.clone().applyEuler(weapon.rotation).add(weapon.position)
@@ -125,6 +125,10 @@ export function createFirstPersonRig(camera) {
     swayX: 0,
     swayY: 0,
     twoHanded: false,
+    presetName: 'item',
+    dualParts: null,
+    leftAnchorRot: null,
+    reloadHand: 0,
     leftHandHome: { x: -ARM_HOME.x, y: ARM_HOME.y, z: ARM_HOME.z },
     lastShot: 0,
     shotCount: 0,
@@ -133,7 +137,7 @@ export function createFirstPersonRig(camera) {
     setWeapon(mesh, preset = 'item') {
       const presets = {
         gun1h: { scale: 1.81, grip: [0, -0.11, 0.05], rot: [0.04, -0.15, 0.05], twoHanded: false },
-        gun2h: { scale: 1.81, grip: [0, -0.11, 0.05], foregrip: [0, 0.02, -0.32], rot: [0.04, -0.38, 0.05], twoHanded: true },
+        gun2h: { scale: 1.81, grip: [0, -0.11, 0.05], foregrip: [0, 0.02, -0.32], rot: [0.04, -0.38, 0.05], leftRot: [0.14, -0.55, -0.28], twoHanded: true },
         duals: { scale: 1.81, grip: [0.06, -0.11, 0.045], foregrip: [-0.06, -0.11, 0.045], rot: [0.04, -0.2, 0.05], twoHanded: true },
         melee: { scale: 1.19, grip: [0, -0.1, 0.18], rot: [0.42, -0.2, 0.12], twoHanded: false },
         melee2h: { scale: 1.19, grip: [0, -0.15, 0.1], foregrip: [0, -0.13, 0.3], rot: [0.35, -0.3, 0.1], twoHanded: true },
@@ -148,6 +152,12 @@ export function createFirstPersonRig(camera) {
       }
       if (this.weapon) rightArm.remove(this.weapon);
       this.weapon = mesh;
+      this.presetName = preset;
+      this.twoHanded = Boolean(config.twoHanded) && Boolean(mesh);
+      this.dualParts = null;
+      this.leftAnchorRot = config.leftRot
+        ? new THREE.Euler(...config.leftRot)
+        : new THREE.Euler(0.12, -0.5, 0.15);
       if (mesh) {
         mesh.scale.setScalar(config.scale);
         const gripOffset = gripWorldOffset(config.grip, config.scale, config.rot);
@@ -162,7 +172,6 @@ export function createFirstPersonRig(camera) {
           pos,
           rot: config.rot.slice(),
         };
-        this.twoHanded = Boolean(config.twoHanded);
         if (config.foregrip) {
           const foregripOffset = gripWorldOffset(config.foregrip, config.scale, config.rot);
           this.leftHandHome = {
@@ -176,10 +185,19 @@ export function createFirstPersonRig(camera) {
           this.foregripLocal = null;
         }
         rightArm.add(mesh);
+        if (preset === 'duals') {
+          this.dualParts = mesh.children.map(child => ({
+            slide: child.userData.slide ?? null,
+            slideHome: child.userData.slideHome ?? null,
+            magazine: child.userData.magazine ?? null,
+            magazineHome: child.userData.magazineHome ?? null,
+          }));
+        }
       }
     },
     play(name, now = performance.now()) {
       if (name === 'attack') this.combo += 1;
+      if (name === 'reload') this.reloadHand = (this.reloadHand ?? 0) + 1;
       if (name === 'shoot') {
         this.lastShot = now;
         this.shotCount += 1;
@@ -200,12 +218,47 @@ export function createFirstPersonRig(camera) {
       this.rightArm.rotation.set(0, 0, 0);
       this.leftArm.position.set(-ARM_HOME.x, ARM_HOME.y, ARM_HOME.z);
       this.rightArm.position.set(ARM_HOME.x, ARM_HOME.y, ARM_HOME.z);
-      const leftAnchor = leftAnchorPose(this);
+      if (this.rightArm.userData.fist) this.rightArm.userData.fist.rotation.z = 0;
+      if (this.leftArm.userData.fist) this.leftArm.userData.fist.rotation.z = 0;
 
       let reloadTilt = 0;
       let magDrop = 0;
       let slidePull = 0;
       let twoHandLerp = 1;
+      let leftDrop = 0;
+      let boltK = 0;
+      const ads = this.ads ?? 0;
+      const move = Math.min(this.move ?? 0, 1.6);
+      const walkAmp = Math.min(1, move);
+      const walkPhase = now / (move > 1.2 ? 105 : 165);
+      if (this.action === 'reload') {
+        const tilt = smooth(0, 0.35, elapsed) - smooth(1.15, 1.4, elapsed);
+        reloadTilt = tilt * 0.55;
+        magDrop = smooth(0.35, 0.7, elapsed) * (1 - smooth(0.75, 1.05, elapsed));
+        boltK = smooth(1.05, 1.2, elapsed) * (1 - smooth(1.25, 1.38, elapsed));
+        slidePull = boltK;
+        twoHandLerp = 1 - smooth(0.35, 0.55, elapsed) + smooth(0.9, 1.1, elapsed);
+        leftDrop = smooth(0.3, 0.5, elapsed) * (1 - smooth(0.8, 1.0, elapsed));
+      }
+
+      const dualRoll = (this.action === 'reload' && this.dualParts)
+        ? (this.reloadHand % 2 === 0 ? -1 : 1) * 0.22 * (reloadTilt / 0.55) : 0;
+
+      if (this.weapon && this.weaponBase) {
+        const base = this.weaponBase;
+        const recoilZ = shootK * 0.09;
+        const jitter = (this.action === 'reload' && magDrop > 0.3 && magDrop < 0.95)
+          ? Math.sin(now / 24) * 0.006 : 0;
+        this.weapon.position.x = base.pos[0] + (0.02 - base.pos[0]) * ads - this.swayX * 0.0004;
+        this.weapon.position.y = base.pos[1] + (0.09 - base.pos[1]) * ads + Math.sin(now / 620) * 0.004;
+        this.weapon.position.z = base.pos[2] + recoilZ
+          + Math.sin(walkPhase + Math.PI) * 0.025 * walkAmp + jitter;
+        this.weapon.rotation.x = base.rot[0] + reloadTilt - shootK * 0.16 + this.swayY * 0.0008;
+        this.weapon.rotation.y = base.rot[1] * (1 - ads) + this.swayX * 0.0008;
+        this.weapon.rotation.z = base.rot[2] + 0.3 * (this.action === 'reload' ? reloadTilt / 0.55 : 0) * 0.5 + dualRoll;
+      }
+
+      const leftAnchor = leftAnchorPose(this);
 
       if (this.action === 'attack' && fade > 0) {
         const hook = this.combo % 2 === 0;
@@ -252,17 +305,10 @@ export function createFirstPersonRig(camera) {
         this.rightArm.rotation.x += 0.5 * impact;
         this.leftArm.rotation.x += 0.5 * impact;
       } else if (this.action === 'reload') {
-        const tilt = smooth(0, 0.35, elapsed) - smooth(1.15, 1.4, elapsed);
-        reloadTilt = tilt * 0.55;
+        const tilt = reloadTilt / 0.55;
         this.rightArm.position.y -= 0.06 * tilt;
         this.rightArm.rotation.z = 0.32 * tilt;
         this.rightArm.rotation.x = 0.18 * tilt;
-        const outK = smooth(0.35, 0.7, elapsed) * (1 - smooth(0.75, 1.05, elapsed));
-        magDrop = outK;
-        const boltK = smooth(1.05, 1.2, elapsed) * (1 - smooth(1.25, 1.38, elapsed));
-        slidePull = boltK;
-        twoHandLerp = 1 - smooth(0.35, 0.55, elapsed) + smooth(0.9, 1.1, elapsed);
-        const leftDrop = smooth(0.3, 0.5, elapsed) * (1 - smooth(0.8, 1.0, elapsed));
         const lbR = leftAnchor ? leftAnchor.pos : this.leftArm.position;
         const lrR = leftAnchor ? leftAnchor.rot : { x: 0, y: 0, z: 0 };
         this.leftArm.position.set(
@@ -284,6 +330,7 @@ export function createFirstPersonRig(camera) {
         this.leftArm.position.set(-0.42, -0.6, -0.28);
         this.leftArm.rotation.set(0.4, 0.15, -0.1);
         curlHand(this.leftArm, 0.5);
+        if (this.presetName === 'gun1h') this.rightArm.userData.fist.rotation.z = 0.3;
       }
       if (!this.weapon && this.action === 'idle') {
         this.rightArm.position.set(0.3, -0.24, -0.16);
@@ -294,7 +341,6 @@ export function createFirstPersonRig(camera) {
         this.leftArm.rotation.z = -0.25;
       }
 
-      const ads = this.ads ?? 0;
       const adsEase = ads * (1 - magDrop * 0.9);
       if (adsEase > 0.001) {
         this.rightArm.position.x += (0.1 - this.rightArm.position.x) * adsEase;
@@ -302,9 +348,6 @@ export function createFirstPersonRig(camera) {
         this.rightArm.position.z += 0.08 * adsEase;
       }
 
-      const move = Math.min(this.move ?? 0, 1.6);
-      const walkAmp = Math.min(1, move);
-      const walkPhase = now / (move > 1.2 ? 105 : 165);
       if (walkAmp > 0.01) {
         const step = Math.sin(walkPhase) * 0.05 * walkAmp;
         this.leftArm.position.z += step;
@@ -329,30 +372,32 @@ export function createFirstPersonRig(camera) {
         curlHand(this.leftArm, this.twoHanded && this.action !== 'block' ? 0.78 : 0.3);
       }
 
-      if (this.weapon && this.weaponBase) {
-        const base = this.weaponBase;
-        const recoilZ = shootK * 0.09;
-        const jitter = (this.action === 'reload' && magDrop > 0.3 && magDrop < 0.95)
-          ? Math.sin(now / 24) * 0.006 : 0;
-        this.weapon.position.x = base.pos[0] + (0.02 - base.pos[0]) * ads - this.swayX * 0.0004;
-        this.weapon.position.y = base.pos[1] + (0.09 - base.pos[1]) * ads + Math.sin(now / 620) * 0.004;
-        this.weapon.position.z = base.pos[2] + recoilZ
-          + Math.sin(walkPhase + Math.PI) * 0.025 * walkAmp + jitter;
-        this.weapon.rotation.x = base.rot[0] + reloadTilt - shootK * 0.16 + this.swayY * 0.0008;
-        this.weapon.rotation.y = base.rot[1] * (1 - ads) + this.swayX * 0.0008;
-        this.weapon.rotation.z = base.rot[2] + 0.3 * (this.action === 'reload' ? reloadTilt / 0.55 : 0) * 0.5;
-      }
-
       const weapon = this.weapon;
       if (weapon) {
         const parts = weapon.userData;
-        if (parts.magazine && parts.magazineHome) {
-          parts.magazine.position.y = parts.magazineHome.y - magDrop * 0.5;
-          parts.magazine.position.z = parts.magazineHome.z + magDrop * 0.12;
-          parts.magazine.visible = magDrop < 0.92;
-        }
-        if (parts.slide && parts.slideHome) {
-          parts.slide.position.z = parts.slideHome.z + Math.max(shootK * 0.05, slidePull * 0.06);
+        if (this.dualParts) {
+          const activeIdx = this.action === 'reload' ? (this.reloadHand % 2 === 0 ? 1 : 0) : -1;
+          this.dualParts.forEach((dual, i) => {
+            const active = i === activeIdx;
+            if (dual.magazine && dual.magazineHome) {
+              dual.magazine.position.y = dual.magazineHome.y - (active ? magDrop * 0.5 : 0);
+              dual.magazine.position.z = dual.magazineHome.z + (active ? magDrop * 0.12 : 0);
+              dual.magazine.visible = !active || magDrop < 0.92;
+            }
+            if (dual.slide && dual.slideHome) {
+              dual.slide.position.z = dual.slideHome.z
+                + (active ? slidePull * 0.06 : i === 0 ? shootK * 0.05 : 0);
+            }
+          });
+        } else {
+          if (parts.magazine && parts.magazineHome) {
+            parts.magazine.position.y = parts.magazineHome.y - magDrop * 0.5;
+            parts.magazine.position.z = parts.magazineHome.z + magDrop * 0.12;
+            parts.magazine.visible = magDrop < 0.92;
+          }
+          if (parts.slide && parts.slideHome) {
+            parts.slide.position.z = parts.slideHome.z + Math.max(shootK * 0.05, slidePull * 0.06);
+          }
         }
         if (parts.bolt && parts.boltHome) {
           parts.bolt.position.z = parts.boltHome.z + slidePull * 0.07;
