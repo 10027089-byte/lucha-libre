@@ -73,6 +73,53 @@ function makeGloves() {
   return group;
 }
 
+function makeGun(kind) {
+  const group = new THREE.Group();
+  const dark = (color) => material(color, 0.55, 0.35);
+  if (kind === 'pistol') {
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.16, 0.34), dark(0x2e3338));
+    body.position.z = -0.1;
+    group.add(body);
+    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.2, 0.1), dark(0x1d2126));
+    grip.position.set(0, -0.14, 0.04);
+    grip.rotation.x = 0.25;
+    group.add(grip);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.16, 10), dark(0x42484f));
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.z = -0.32;
+    group.add(barrel);
+  } else {
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.13, 0.62), dark(0x3a3f45));
+    body.position.z = -0.18;
+    group.add(body);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.34, 10), dark(0x2b2f34));
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.z = -0.62;
+    group.add(barrel);
+    const magazine = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.24, 0.12), dark(0x8a5a2b));
+    magazine.position.set(0, -0.16, -0.18);
+    magazine.rotation.x = 0.4;
+    group.add(magazine);
+    const stock = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.12, 0.26), dark(0x8a5a2b));
+    stock.position.set(0, -0.02, 0.22);
+    group.add(stock);
+    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.16, 0.09), dark(0x8a5a2b));
+    grip.position.set(0, -0.12, 0.06);
+    grip.rotation.x = 0.3;
+    group.add(grip);
+  }
+  const flash = new THREE.Mesh(
+    new THREE.SphereGeometry(0.09, 8, 6),
+    new THREE.MeshBasicMaterial({ color: 0xffd36b, transparent: true, opacity: 0.95 }),
+  );
+  flash.position.z = kind === 'pistol' ? -0.44 : -0.8;
+  flash.scale.set(1, 1, 1.8);
+  flash.visible = false;
+  group.add(flash);
+  group.userData.flash = flash;
+  return group;
+}
+
 function makeWraps() {
   const group = new THREE.Group();
   const wrap = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.25, 0.4), material(0xf0d2b3));
@@ -84,14 +131,16 @@ function makeWraps() {
 }
 
 export const WEAPONS = [
-  { id: 'fists', name: 'Puños / Muñequeras', damage: 8, reach: 1.7, cooldown: 440, price: 0, createMesh: makeWraps },
-  { id: 'chair', name: 'Silla Metálica Plegable', damage: 23, reach: 2.35, cooldown: 900, price: 180, createMesh: () => makeTool({ handleColor: 0x999999, headColor: 0xadb5bd, kind: 'chair' }) },
-  { id: 'bat', name: 'Bate de Béisbol', damage: 19, reach: 2.5, cooldown: 720, price: 140, createMesh: () => makeTool({ handleColor: 0x70401f, headColor: 0xb47c40 }) },
-  { id: 'pipe', name: 'Tubería de Acero', damage: 21, reach: 2.3, cooldown: 780, price: 160, createMesh: () => makeTool({ handleColor: 0x888d91, headColor: 0xc3c8cc, kind: 'pipe' }) },
-  { id: 'table', name: 'Mesa Rompible', damage: 30, reach: 2.7, cooldown: 1200, price: 280, createMesh: makeTable },
-  { id: 'extinguisher', name: 'Extintor', damage: 25, reach: 2.15, cooldown: 950, price: 220, createMesh: () => makeTool({ handleColor: 0x333333, headColor: 0xe84135, kind: 'extinguisher' }) },
-  { id: 'hammer', name: 'Martillo de Campeón', damage: 28, reach: 2.2, cooldown: 1050, price: 320, createMesh: () => makeTool({ handleColor: 0x713a20, headColor: 0xffc247 }) },
-  { id: 'cosmic', name: 'Guantes Cósmicos', damage: 16, reach: 1.9, cooldown: 520, price: 360, createMesh: makeGloves },
+  { id: 'fists', name: 'Puños / Muñequeras', type: 'melee', damage: 8, reach: 1.7, cooldown: 440, price: 0, createMesh: makeWraps },
+  { id: 'pistol', name: '🔫 Pistola', type: 'gun', damage: 15, mag: 12, fireRate: 260, range: 60, auto: false, price: 0, createMesh: () => makeGun('pistol') },
+  { id: 'ak27', name: '🔥 AK-27', type: 'gun', damage: 9, mag: 30, fireRate: 110, range: 80, auto: true, price: 0, createMesh: () => makeGun('ak27') },
+  { id: 'chair', name: 'Silla Metálica Plegable', type: 'melee', damage: 23, reach: 2.35, cooldown: 900, price: 180, createMesh: () => makeTool({ handleColor: 0x999999, headColor: 0xadb5bd, kind: 'chair' }) },
+  { id: 'bat', name: 'Bate de Béisbol', type: 'melee', damage: 19, reach: 2.5, cooldown: 720, price: 140, createMesh: () => makeTool({ handleColor: 0x70401f, headColor: 0xb47c40 }) },
+  { id: 'pipe', name: 'Tubería de Acero', type: 'melee', damage: 21, reach: 2.3, cooldown: 780, price: 160, createMesh: () => makeTool({ handleColor: 0x888d91, headColor: 0xc3c8cc, kind: 'pipe' }) },
+  { id: 'table', name: 'Mesa Rompible', type: 'melee', damage: 30, reach: 2.7, cooldown: 1200, price: 280, createMesh: makeTable },
+  { id: 'extinguisher', name: 'Extintor', type: 'melee', damage: 25, reach: 2.15, cooldown: 950, price: 220, createMesh: () => makeTool({ handleColor: 0x333333, headColor: 0xe84135, kind: 'extinguisher' }) },
+  { id: 'hammer', name: 'Martillo de Campeón', type: 'melee', damage: 28, reach: 2.2, cooldown: 1050, price: 320, createMesh: () => makeTool({ handleColor: 0x713a20, headColor: 0xffc247 }) },
+  { id: 'cosmic', name: 'Guantes Cósmicos', type: 'melee', damage: 16, reach: 1.9, cooldown: 520, price: 360, createMesh: makeGloves },
 ];
 
 export const WEAPON_BY_ID = Object.fromEntries(WEAPONS.map((weapon) => [weapon.id, weapon]));

@@ -91,6 +91,61 @@ portal.add(portalGlow);
 portal.position.set(9, 65.1, -3);
 skyGroup.add(portal);
 
+const SKY_SHOPS = [
+  { shop: 'guns', x: -11, z: -13, accent: '#7ec8ff', title: '🏪 ARMERÍA' },
+  { shop: 'supplies', x: -4, z: -13, accent: '#7dffbd', title: '🎒 BOTIQUINES Y BOMBAS' },
+];
+
+function makeSignTexture(title, accent) {
+  const sign = document.createElement('canvas');
+  sign.width = 512;
+  sign.height = 160;
+  const ctx = sign.getContext('2d');
+  ctx.fillStyle = '#101827';
+  ctx.fillRect(0, 0, 512, 160);
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 10;
+  ctx.strokeRect(8, 8, 496, 144);
+  ctx.textAlign = 'center';
+  let size = 46;
+  ctx.font = `bold ${size}px Inter, sans-serif`;
+  while (ctx.measureText(title).width > 470 && size > 22) {
+    size -= 4;
+    ctx.font = `bold ${size}px Inter, sans-serif`;
+  }
+  ctx.fillStyle = accent;
+  ctx.fillText(title, 256, 72);
+  ctx.fillStyle = '#ffd875';
+  ctx.font = 'bold 34px Inter, sans-serif';
+  ctx.fillText('[E] Abrir tienda', 256, 126);
+  const texture = new THREE.CanvasTexture(sign);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+for (const stall of SKY_SHOPS) {
+  const group = new THREE.Group();
+  box(group, [3.4, 1.05, 1.1], 0x6b4a2f, [0, 0.52, 0]);
+  box(group, [3.6, 0.12, 1.3], 0x8a6238, [0, 1.1, 0]);
+  for (const side of [-1, 1]) box(group, [0.14, 2.6, 0.14], 0x5d4025, [side * 1.6, 1.3, -0.4]);
+  box(group, [3.8, 0.14, 1.6], 0x31527d, [0, 2.7, -0.1]);
+  const sign = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.1, 1),
+    new THREE.MeshBasicMaterial({ map: makeSignTexture(stall.title, stall.accent), side: THREE.DoubleSide }),
+  );
+  sign.position.set(0, 2.05, 0.35);
+  group.add(sign);
+  group.position.set(stall.x, 65, stall.z);
+  skyGroup.add(group);
+}
+
+const jumpRing = new THREE.Mesh(
+  new THREE.TorusGeometry(1.9, 0.2, 12, 40),
+  new THREE.MeshStandardMaterial({ color: 0x49e6ff, emissive: 0x1ec8ea, emissiveIntensity: 1.1, roughness: 0.3, metalness: 0.4 }),
+);
+jumpRing.position.set(2, 66.9, -24);
+skyGroup.add(jumpRing);
+
 // Colorful town center and street-fight ring.
 floor(townGroup, [200, 200], 0x69b862, 0);
 box(townGroup, [20, 0.14, 20], 0xe9d296, [0, 0.07, 0]);
@@ -138,14 +193,16 @@ for (let i = 0; i < 12; i += 1) {
   houses.push({ x, z, angle, width, depth, roofHeight: height + 0.525, stairLength });
 }
 
-// Weapons can be found around the plaza, the ring and rooftops.
-for (let i = 0; i < WEAPONS.length - 1; i += 1) {
-  const angle = i * Math.PI / 4;
-  const weapon = WEAPONS[i + 1];
+// Melee weapons can be found around the plaza, the ring and rooftops.
+const spawnableWeapons = WEAPONS.filter((weapon) => weapon.type === 'melee' && weapon.id !== 'fists');
+for (let i = 0; i < spawnableWeapons.length; i += 1) {
+  const angle = i * Math.PI * 2 / spawnableWeapons.length;
+  const weapon = spawnableWeapons[i];
   const mesh = weapon.createMesh();
   mesh.scale.setScalar(0.85);
   mesh.position.set(Math.cos(angle) * 15, 0.65, Math.sin(angle) * 15 - 5);
   mesh.rotation.y = angle;
+  mesh.userData.weaponId = weapon.id;
   townGroup.add(mesh);
   const marker = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.08, 20), mat(0xffd75e));
   marker.position.set(mesh.position.x, 0.05, mesh.position.z);
@@ -220,12 +277,23 @@ const profile = {
   rebirths: Number(saved.rebirths) || 0,
   strength: Number(saved.strength) || 0,
   weaponId: WEAPON_BY_ID[saved.weaponId] ? saved.weaponId : 'fists',
-  ownedWeapons: Array.isArray(saved.ownedWeapons) ? [...new Set(['fists', ...saved.ownedWeapons])] : ['fists'],
+  ownedWeapons: Array.isArray(saved.ownedWeapons) ? [...new Set(['fists', 'pistol', 'ak27', ...saved.ownedWeapons])] : ['fists', 'pistol', 'ak27'],
   ownedItems: Array.isArray(saved.ownedItems) ? [...new Set(['rookie-belt', ...saved.ownedItems])] : ['rookie-belt'],
   itemId: saved.itemId || 'rookie-belt',
   supplies: {
     medkit: Math.max(0, Number(saved.supplies?.medkit ?? 1)) || 0,
     bomb: Math.max(0, Number(saved.supplies?.bomb ?? 1)) || 0,
+  },
+  slot: ['pistol', 'ak27', 'melee', 'medkit', 'bomb'].includes(saved.slot) ? saved.slot : 'pistol',
+  ammo: {
+    pistol: {
+      mag: Math.min(12, Math.max(0, Number(saved.ammo?.pistol?.mag ?? 12))) || 0,
+      reserve: Math.max(0, Number(saved.ammo?.pistol?.reserve ?? 36)) || 0,
+    },
+    ak27: {
+      mag: Math.min(30, Math.max(0, Number(saved.ammo?.ak27?.mag ?? 30))) || 0,
+      reserve: Math.max(0, Number(saved.ammo?.ak27?.reserve ?? 90)) || 0,
+    },
   },
 };
 profile.maxHealth = Math.max(100, profile.maxHealth);
@@ -236,6 +304,25 @@ scene.add(local.root);
 const vision = createVision({ camera, playerRoot: local.root, head: local.head, canvas });
 const localRoot = local.root;
 localRoot.position.set(0, 65, 8);
+
+const parachute = new THREE.Group();
+const canopy = new THREE.Mesh(
+  new THREE.SphereGeometry(1.7, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2),
+  new THREE.MeshStandardMaterial({ color: 0xff5f6d, roughness: 0.85, side: THREE.DoubleSide }),
+);
+parachute.add(canopy);
+const parachuteLines = [];
+for (let i = 0; i < 6; i += 1) {
+  const angle = i * Math.PI / 3;
+  parachuteLines.push(
+    new THREE.Vector3(Math.cos(angle) * 1.6, 0.1, Math.sin(angle) * 1.6),
+    new THREE.Vector3(0, -2.2, 0),
+  );
+}
+parachute.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(parachuteLines), new THREE.LineBasicMaterial({ color: 0x2b2f34 })));
+parachute.position.y = 3.6;
+parachute.visible = false;
+localRoot.add(parachute);
 
 const others = [];
 let roomSize = 1;
@@ -254,6 +341,16 @@ let pointer = null;
 let lastPointer = null;
 let lastStateSent = 0;
 const bombs = [];
+const tracers = [];
+const activeFlashes = [];
+const SLOTS = ['pistol', 'ak27', 'melee', 'medkit', 'bomb'];
+let attackHeld = false;
+let fallPeakY = 65;
+let parachuteActive = false;
+let openShopKind = null;
+let nextShotAt = 0;
+let reloading = false;
+let reloadDoneAt = 0;
 
 const ui = {
   room: document.querySelector('#room-count'),
@@ -268,7 +365,11 @@ const ui = {
   rebirth: document.querySelector('#rebirth'),
   zone: document.querySelector('#zone'),
   weapon: document.querySelector('#weapon-label'),
-  catalog: document.querySelector('#catalog'),
+  ammo: document.querySelector('#ammo'),
+  shopModal: document.querySelector('#shop-modal'),
+  shopTitle: document.querySelector('#shop-title'),
+  shopItems: document.querySelector('#shop-items'),
+  shopClose: document.querySelector('#shop-close'),
   training: document.querySelector('#training'),
   portal: document.querySelector('#portal'),
   toast: document.querySelector('#toast'),
@@ -297,17 +398,95 @@ function persist() {
   Boxity.saveData('profile', profile);
 }
 
-function renderCatalog() {
-  ui.catalog.replaceChildren();
-  for (const entry of [...WEAPONS, ...ITEMS]) {
+function openShop(kind) {
+  openShopKind = kind;
+  ui.shopTitle.textContent = kind === 'guns' ? '🏪 Armería' : '🎒 Botiquines y Bombas';
+  renderShopList();
+  ui.shopModal.hidden = false;
+  if (document.pointerLockElement) document.exitPointerLock();
+}
+
+function closeShop() {
+  openShopKind = null;
+  ui.shopModal.hidden = true;
+}
+
+function buyAmmo(gunId, amount, price) {
+  if (profile.money < price) {
+    showToast('No tienes suficiente dinero.');
+    return;
+  }
+  profile.money -= price;
+  profile.ammo[gunId].reserve += amount;
+  persist();
+  refreshHud();
+  renderShopList();
+  showToast(`Munición +${amount} (reserva: ${profile.ammo[gunId].reserve}).`);
+}
+
+function renderShopList() {
+  ui.shopItems.replaceChildren();
+  if (!openShopKind) return;
+  const addRow = (labelText, buttonLabel, onClick) => {
     const row = document.createElement('div');
     row.className = 'catalog-item';
     const label = document.createElement('span');
+    label.textContent = labelText;
     const button = document.createElement('button');
-    if (entry.type === 'tactic') {
-      label.textContent = `${entry.name} · x${profile.supplies[entry.id] ?? 0} · $${entry.price}`;
-      button.textContent = 'Comprar +1';
-      button.addEventListener('click', () => {
+    button.textContent = buttonLabel;
+    button.addEventListener('click', onClick);
+    row.append(label, button);
+    ui.shopItems.append(row);
+  };
+  if (openShopKind === 'guns') {
+    for (const entry of WEAPONS) {
+      const owned = profile.ownedWeapons.includes(entry.id);
+      const selected = entry.type === 'gun' ? profile.slot === entry.id : profile.weaponId === entry.id;
+      addRow(`${entry.name} · ${entry.price ? `$${entry.price}` : 'Gratis'}`, selected ? 'Equipado' : owned ? 'Equipar' : 'Comprar', () => {
+        if (!owned) {
+          if (profile.money < entry.price) {
+            showToast('No tienes suficiente dinero.');
+            return;
+          }
+          profile.money -= entry.price;
+          profile.ownedWeapons.push(entry.id);
+        }
+        if (entry.type === 'gun') selectSlot(entry.id);
+        else {
+          profile.weaponId = entry.id;
+          profile.slot = 'melee';
+        }
+        persist();
+        updateHeldMesh();
+        refreshHud();
+        renderShopList();
+        showToast(`${entry.name} equipado.`);
+      });
+    }
+    for (const entry of ITEMS.filter((item) => item.type === 'belt')) {
+      const owned = profile.ownedItems.includes(entry.id);
+      const selected = profile.itemId === entry.id;
+      addRow(`${entry.name} · ${entry.price ? `$${entry.price}` : 'Gratis'}`, selected ? 'Equipado' : owned ? 'Equipar' : 'Comprar', () => {
+        if (!owned) {
+          if (profile.money < entry.price) {
+            showToast('No tienes suficiente dinero.');
+            return;
+          }
+          profile.money -= entry.price;
+          profile.ownedItems.push(entry.id);
+        }
+        profile.itemId = entry.id;
+        persist();
+        refreshHud();
+        renderShopList();
+        showToast(`${entry.name} equipado.`);
+      });
+    }
+    addRow('🔩 Munición de Pistola (+36) · $60', 'Comprar', () => buyAmmo('pistol', 36, 60));
+    addRow('🔩 Munición de AK-27 (+90) · $120', 'Comprar', () => buyAmmo('ak27', 90, 120));
+  } else {
+    for (const entry of ITEMS.filter((item) => item.type === 'tactic')) {
+      addRow(`${entry.name} · x${profile.supplies[entry.id] ?? 0} · $${entry.price}`, 'Comprar +1', () => {
         if (profile.money < entry.price) {
           showToast('No tienes suficiente dinero.');
           return;
@@ -316,37 +495,28 @@ function renderCatalog() {
         profile.supplies[entry.id] = (profile.supplies[entry.id] ?? 0) + 1;
         persist();
         refreshHud();
-        renderCatalog();
+        renderShopList();
         showToast(`${entry.name} comprado (llevas ${profile.supplies[entry.id]}).`);
       });
-    } else {
-      const isBelt = entry.type === 'belt';
-      const owned = isBelt ? profile.ownedItems.includes(entry.id) : profile.ownedWeapons.includes(entry.id);
-      const selected = isBelt ? profile.itemId === entry.id : profile.weaponId === entry.id;
-      label.textContent = `${entry.name} · ${entry.price ? `$${entry.price}` : 'Gratis'}`;
-      button.textContent = selected ? 'Equipado' : owned ? 'Equipar' : 'Comprar';
-      button.disabled = selected;
-      button.addEventListener('click', () => {
-        const ownedList = isBelt ? profile.ownedItems : profile.ownedWeapons;
-        if (!ownedList.includes(entry.id)) {
-          if (profile.money < entry.price) {
-            showToast('No tienes suficiente dinero.');
-            return;
-          }
-          profile.money -= entry.price;
-          ownedList.push(entry.id);
-        }
-        if (isBelt) profile.itemId = entry.id;
-        else profile.weaponId = entry.id;
-        persist();
-        refreshHud();
-        renderCatalog();
-        if (!isBelt) vision.rig.setWeapon(profile.weaponId === 'fists' ? null : entry.createMesh());
-        showToast(`${entry.name} equipado.`);
-      });
     }
-    row.append(label, button);
-    ui.catalog.append(row);
+  }
+}
+
+function selectSlot(slotId) {
+  if (!SLOTS.includes(slotId) || profile.slot === slotId) return;
+  profile.slot = slotId;
+  persist();
+  updateHeldMesh();
+  refreshHud();
+}
+
+function updateHeldMesh() {
+  if (profile.slot === 'pistol' || profile.slot === 'ak27') {
+    vision.rig.setWeapon(WEAPON_BY_ID[profile.slot].createMesh());
+  } else if (profile.slot === 'melee') {
+    vision.rig.setWeapon(profile.weaponId === 'fists' ? null : currentWeapon().createMesh());
+  } else {
+    vision.rig.setWeapon(ITEM_BY_ID[profile.slot].createMesh());
   }
 }
 
@@ -365,7 +535,13 @@ function refreshHud() {
   ui.bombs.textContent = profile.supplies.bomb ?? 0;
   ui.rebirths.textContent = profile.rebirths;
   ui.zone.textContent = zone === 'sky' ? 'Lobby en el Cielo · y = 65' : 'Pueblo-Ciudad · y = 0';
-  ui.weapon.textContent = `${weapon.name} · ${ITEMS.find((item) => item.id === profile.itemId)?.name ?? ''}`;
+  const gunAmmo = profile.slot === 'pistol' || profile.slot === 'ak27' ? profile.ammo[profile.slot] : null;
+  ui.ammo.textContent = gunAmmo ? `${gunAmmo.mag} / ${gunAmmo.reserve}` : '—';
+  const slotNames = { pistol: '🔫 Pistola', ak27: '🔥 AK-27', medkit: '🩹 Botiquín', bomb: '💣 Bomba' };
+  let weaponText = profile.slot === 'melee' ? weapon.name : slotNames[profile.slot];
+  if (gunAmmo) weaponText += ` · ${gunAmmo.mag}/${gunAmmo.reserve}`;
+  if (profile.slot === 'melee') weaponText += ` · ${ITEMS.find((item) => item.id === profile.itemId)?.name ?? ''}`;
+  ui.weapon.textContent = weaponText;
   ui.training.hidden = zone !== 'sky';
   ui.portal.hidden = zone !== 'sky' || (!fightOpen && !practiceMode);
   ui.rebirth.disabled = profile.money < 1500;
@@ -413,17 +589,37 @@ function startFight() {
 
 function changeZone(nextZone) {
   zone = nextZone;
+  parachuteActive = false;
+  parachute.visible = false;
   if (nextZone === 'town') {
     localRoot.position.set(0, 0, 10);
     verticalVelocity = 0;
+    grounded = true;
+    fallPeakY = 0;
     showToast(fightOpen ? '¡El Todos contra Todos ha comenzado!' : 'Modo práctica: 4 bots te esperan en el pueblo.');
   } else {
     localRoot.position.set(0, 65, 8);
     verticalVelocity = 0;
+    grounded = true;
+    fallPeakY = 65;
     profile.health = profile.maxHealth;
     showToast('Has vuelto al Lobby en el Cielo.');
   }
   refreshHud();
+}
+
+function launchToTown() {
+  zone = 'town';
+  parachuteActive = false;
+  parachute.visible = false;
+  localRoot.position.x = THREE.MathUtils.clamp(localRoot.position.x, -40, 40);
+  localRoot.position.z = THREE.MathUtils.clamp(localRoot.position.z, -40, 40);
+  localRoot.position.y = 115;
+  verticalVelocity = -3;
+  grounded = false;
+  fallPeakY = 115;
+  refreshHud();
+  showToast('🪂 ¡Salto al vacío! Mantén E para abrir el paracaídas.');
 }
 
 function nearestOpponent(maxDistance = Infinity) {
@@ -446,7 +642,7 @@ function nearestOpponent(maxDistance = Infinity) {
   return best ? { opponent: best, distance: bestDistance } : null;
 }
 
-function attack() {
+function meleeAttack() {
   const now = performance.now();
   const weapon = currentWeapon();
   const belt = ITEMS.find((item) => item.id === profile.itemId) ?? ITEMS[0];
@@ -463,6 +659,89 @@ function attack() {
   } else {
     showToast(`Golpe: ${effectiveDamage()} de daño`);
   }
+}
+
+function attack() {
+  if (profile.slot === 'pistol' || profile.slot === 'ak27') {
+    shoot(WEAPON_BY_ID[profile.slot]);
+    return;
+  }
+  if (profile.slot === 'medkit') {
+    useMedkit();
+    return;
+  }
+  if (profile.slot === 'bomb') {
+    throwBomb();
+    return;
+  }
+  meleeAttack();
+}
+
+function spawnTracer(from, to) {
+  const line = new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints([from, to]),
+    new THREE.LineBasicMaterial({ color: 0xffe27a, transparent: true, opacity: 0.9 }),
+  );
+  scene.add(line);
+  tracers.push({ line, expires: performance.now() + 90 });
+}
+
+function shoot(gun) {
+  const now = performance.now();
+  if (now < nextShotAt || reloading) return;
+  const ammo = profile.ammo[gun.id];
+  if (ammo.mag <= 0) {
+    nextShotAt = now + 320;
+    showToast(`${gun.name} sin balas: pulsa R o compra munición.`);
+    return;
+  }
+  nextShotAt = now + gun.fireRate;
+  ammo.mag -= 1;
+  vision.rig.play('attack', now);
+  const origin = camera.getWorldPosition(new THREE.Vector3());
+  const direction = camera.getWorldDirection(new THREE.Vector3());
+  const ray = new THREE.Ray(origin, direction);
+  let target = null;
+  let hitDistance = gun.range;
+  for (const opponent of others) {
+    if (!opponent.alive) continue;
+    const center = opponent.root.position.clone();
+    center.y += 1.1;
+    if (ray.distanceToPoint(center) > 0.62) continue;
+    const along = center.sub(origin).dot(direction);
+    if (along > 0 && along < hitDistance) {
+      target = opponent;
+      hitDistance = along;
+    }
+  }
+  const flashMesh = vision.rig.weapon?.userData.flash;
+  const start = flashMesh ? flashMesh.getWorldPosition(new THREE.Vector3()) : origin;
+  if (flashMesh) {
+    flashMesh.visible = true;
+    activeFlashes.push({ mesh: flashMesh, until: now + 60 });
+  }
+  spawnTracer(start, origin.clone().addScaledVector(direction, hitDistance));
+  if (target) {
+    const damage = Math.round(gun.damage * (1 + profile.rebirths * 0.2));
+    target.health -= damage;
+    if (target.health <= 0) {
+      defeatOpponent(target, now);
+      showToast('¡Baja! +$100');
+    } else {
+      showToast(`Impacto: ${damage} de daño`);
+    }
+  }
+  refreshHud();
+}
+
+function reload() {
+  const gun = profile.slot === 'pistol' || profile.slot === 'ak27' ? WEAPON_BY_ID[profile.slot] : null;
+  if (!gun || reloading) return;
+  const ammo = profile.ammo[gun.id];
+  if (ammo.mag >= gun.mag || ammo.reserve <= 0) return;
+  reloading = true;
+  reloadDoneAt = performance.now() + 1400;
+  showToast('🔄 Recargando...');
 }
 
 function respawn() {
@@ -595,6 +874,15 @@ function updateBombs(dt, now) {
 
 function interact() {
   const now = performance.now();
+  if (zone === 'sky') {
+    for (const stall of SKY_SHOPS) {
+      if (Math.hypot(localRoot.position.x - stall.x, localRoot.position.z - stall.z) < 2.9) {
+        if (openShopKind === stall.shop) closeShop();
+        else openShop(stall.shop);
+        return;
+      }
+    }
+  }
   if (zone === 'sky' && Math.hypot(localRoot.position.x + 9, localRoot.position.z) < 2.2 && now - trainingAt > 1800) {
     trainingAt = now;
     profile.strength += 1;
@@ -616,9 +904,9 @@ function interact() {
       const entry = WEAPONS.find((item) => item.id === weapon.userData.weaponId);
       if (entry && profile.ownedWeapons.includes(entry.id)) {
         profile.weaponId = entry.id;
+        profile.slot = 'melee';
         persist();
-        renderCatalog();
-        vision.rig.setWeapon(entry.id === 'fists' ? null : entry.createMesh());
+        updateHeldMesh();
         refreshHud();
         showToast(`${entry.name} recogido.`);
       } else if (entry) {
@@ -639,17 +927,11 @@ function nearestTownWeapon() {
   return nearest;
 }
 
-for (let i = 0; i < WEAPONS.length - 1; i += 1) {
-  const weapon = WEAPONS[i + 1];
-  // The weapon mesh is stored as a direct town child with a pickup id.
-  const pickup = townGroup.children.find((child) =>
-    child.position.x === Math.cos(i * Math.PI / 4) * 15 &&
-    child.position.z === Math.sin(i * Math.PI / 4) * 15 - 5);
-  if (pickup) pickup.userData.weaponId = weapon.id;
-}
-
 function setAction(name, active) {
-  if (name === 'attack' && active) attack();
+  if (name === 'attack') {
+    attackHeld = active;
+    if (active) attack();
+  }
   if (name === 'block') {
     blocking = active;
     if (active) vision.rig.play('block');
@@ -658,24 +940,42 @@ function setAction(name, active) {
     verticalVelocity = 7.5;
     grounded = false;
   }
+  if (name === 'interact' && active) interact();
+  if (name === 'parachute') {
+    if (active) touchKeys.add('parachute');
+    else touchKeys.delete('parachute');
+  }
+  if (name === 'slot' && active) selectSlot(SLOTS[(SLOTS.indexOf(profile.slot) + 1) % SLOTS.length]);
 }
+
+const SLOT_KEYS = {
+  Digit1: 'pistol', Numpad1: 'pistol',
+  Digit2: 'ak27', Numpad2: 'ak27',
+  Digit3: 'melee', Numpad3: 'melee',
+  Digit4: 'medkit', Numpad4: 'medkit',
+  Digit5: 'bomb', Numpad5: 'bomb',
+};
 
 document.addEventListener('keydown', (event) => {
   keys.add(event.code);
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code)) event.preventDefault();
   if (event.code === 'KeyE' && !event.repeat) interact();
-  if (event.code === 'Digit1' || event.code === 'Numpad1') useMedkit();
-  if (event.code === 'Digit2' || event.code === 'Numpad2') throwBomb();
+  if (event.code === 'KeyR') reload();
+  if (event.code === 'Escape') closeShop();
+  if (SLOT_KEYS[event.code]) selectSlot(SLOT_KEYS[event.code]);
   if (event.code === 'Space' && !event.repeat) setAction('jump', true);
 });
 document.addEventListener('keyup', (event) => keys.delete(event.code));
-window.addEventListener('blur', () => { keys.clear(); touchKeys.clear(); blocking = false; });
+window.addEventListener('blur', () => { keys.clear(); touchKeys.clear(); blocking = false; attackHeld = false; });
 canvas.addEventListener('contextmenu', (event) => event.preventDefault());
 canvas.addEventListener('mousedown', (event) => {
   if (event.button === 0) setAction('attack', true);
   if (event.button === 2) setAction('block', true);
 });
-window.addEventListener('mouseup', (event) => { if (event.button === 2) setAction('block', false); });
+window.addEventListener('mouseup', (event) => {
+  if (event.button === 0) setAction('attack', false);
+  if (event.button === 2) setAction('block', false);
+});
 
 for (const button of document.querySelectorAll('[data-move]')) {
   const direction = button.dataset.move;
@@ -717,6 +1017,7 @@ canvas.addEventListener('pointerup', (event) => {
 });
 
 ui.training.addEventListener('click', interact);
+ui.shopClose.addEventListener('click', closeShop);
 ui.portal.addEventListener('click', () => (fightOpen || practiceMode) ? changeZone('town') : showToast('Espera a que se unan 3 luchadores.'));
 ui.dev.hidden = !Boxity.isCreator();
 ui.dev.addEventListener('click', () => {
@@ -777,8 +1078,7 @@ function resize() {
 }
 window.addEventListener('resize', resize);
 resize();
-if (profile.weaponId !== 'fists') vision.rig.setWeapon(currentWeapon().createMesh());
-renderCatalog();
+updateHeldMesh();
 refreshHud();
 
 const clock = new THREE.Clock();
@@ -831,17 +1131,34 @@ function animate() {
     localRoot.position.x = THREE.MathUtils.clamp(localRoot.position.x, -90, 90);
     localRoot.position.z = THREE.MathUtils.clamp(localRoot.position.z, -90, 90);
     const ground = floorAt(localRoot.position.x, localRoot.position.z);
+    const wantsParachute = keys.has('KeyE') || touchKeys.has('parachute');
+    parachuteActive = wantsParachute && !grounded && verticalVelocity < 0 && localRoot.position.y > ground + 2.2;
+    parachute.visible = parachuteActive;
+    if (parachuteActive) parachute.rotation.z = Math.sin(now / 260) * 0.07;
     if (localRoot.position.y > ground || verticalVelocity > 0) {
-      verticalVelocity -= 18 * dt;
+      if (!parachuteActive) fallPeakY = Math.max(fallPeakY, localRoot.position.y);
+      verticalVelocity = parachuteActive ? -4.5 : verticalVelocity - 18 * dt;
       localRoot.position.y += verticalVelocity * dt;
+      grounded = false;
       if (localRoot.position.y <= ground) {
+        const fallDistance = fallPeakY - ground;
         localRoot.position.y = ground;
         verticalVelocity = 0;
         grounded = true;
-      } else grounded = false;
+        parachute.visible = false;
+        fallPeakY = ground;
+        if (fallDistance > 14 && !parachuteActive) {
+          profile.health = 0;
+          persist();
+          changeZone('sky');
+          showToast('💥 ¡Te rompiste las patas al caer sin paracaídas!');
+        }
+      }
     } else {
       localRoot.position.y = ground;
+      verticalVelocity = 0;
       grounded = true;
+      fallPeakY = ground;
     }
   } else {
     localRoot.position.x = THREE.MathUtils.clamp(localRoot.position.x, -32, 32);
@@ -866,6 +1183,42 @@ function animate() {
   vision.rig.update(now);
   updateBots(dt, now);
   updateBombs(dt, now);
+  jumpRing.scale.setScalar(1 + Math.sin(now / 300) * 0.04);
+  if (zone === 'sky' && localRoot.position.y > 65.2 && localRoot.position.y < 69
+    && Math.hypot(localRoot.position.x - jumpRing.position.x, localRoot.position.z - jumpRing.position.z) < 1.6) {
+    launchToTown();
+  }
+  if (attackHeld && profile.slot === 'ak27') shoot(WEAPON_BY_ID.ak27);
+  if (reloading && now >= reloadDoneAt) {
+    reloading = false;
+    const gun = WEAPON_BY_ID[profile.slot];
+    if (gun?.type === 'gun') {
+      const ammo = profile.ammo[gun.id];
+      const taken = Math.min(gun.mag - ammo.mag, ammo.reserve);
+      ammo.mag += taken;
+      ammo.reserve -= taken;
+      persist();
+      showToast(`🔄 Recargada: ${ammo.mag} / reserva ${ammo.reserve}`);
+    }
+  }
+  for (let index = activeFlashes.length - 1; index >= 0; index -= 1) {
+    const entry = activeFlashes[index];
+    if (now >= entry.until) {
+      entry.mesh.visible = false;
+      activeFlashes.splice(index, 1);
+    }
+  }
+  for (let index = tracers.length - 1; index >= 0; index -= 1) {
+    const tracer = tracers[index];
+    if (now >= tracer.expires) {
+      scene.remove(tracer.line);
+      tracer.line.geometry.dispose();
+      tracer.line.material.dispose();
+      tracers.splice(index, 1);
+    } else {
+      tracer.line.material.opacity = Math.max(0, (tracer.expires - now) / 90) * 0.9;
+    }
+  }
   if (now - lastStateSent > 100) {
     Boxity.sendPlayerState({
       id: playerData?.id,

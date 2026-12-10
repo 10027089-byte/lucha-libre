@@ -21,6 +21,7 @@
           <span>⚔️ <b id="kills">0</b></span>
           <span>🩹 <b id="medkits">1</b></span>
           <span>💣 <b id="bombs">1</b></span>
+          <span>🎯 <b id="ammo">—</b></span>
           <span><button id="rebirth" class="small-button">🔄 Renacer</button> <b id="rebirths">0</b></span>
         </div>
         <div class="location">
@@ -29,12 +30,16 @@
         </div>
       </section>
 
-      <aside id="shop" class="panel">
-        <h2>Armería y cinturones</h2>
-        <div id="catalog"></div>
-      </aside>
-
-      <div id="help">WASD moverse · Espacio saltar · E interactuar · Click izq. golpear · Click der. bloquear · 1 botiquín · 2 dinamita</div>
+      <div id="shop-modal" class="modal" hidden>
+        <div class="modal-card">
+          <header>
+            <h2 id="shop-title">Tienda</h2>
+            <button id="shop-close" class="small-button">✕</button>
+          </header>
+          <div id="shop-items"></div>
+        </div>
+      </div>
+      <div id="help">WASD moverse · Espacio saltar · E interactuar / paracaídas · Click izq. atacar · Click der. bloquear · 1-5 slots · R recargar</div>
       <button id="dev-simulate" class="small-button dev-only" hidden>Simular 3 luchadores</button>
       <button id="practice-bots" class="small-button dev-only" hidden>🤖 4 Bots de Práctica: OFF</button>
       <button id="training" class="action-button">Entrenar</button>
@@ -42,7 +47,7 @@
 
       <div id="touch-controls" aria-label="Controles táctiles">
         <div id="move-pad"><button data-move="forward">▲</button><button data-move="left">◀</button><button data-move="back">▼</button><button data-move="right">▶</button></div>
-        <div id="fight-pad"><button data-supply="medkit">🩹</button><button data-supply="bomb">💣</button><button data-action="block">🛡</button><button data-action="attack">👊</button><button data-action="jump">⬆</button></div>
+        <div id="fight-pad"><button data-action="slot">🔁</button><button data-supply="medkit">🩹</button><button data-supply="bomb">💣</button><button data-action="parachute">🪂</button><button data-action="block">🛡</button><button data-action="attack">👊</button><button data-action="interact">✋</button><button data-action="jump">⬆</button></div>
       </div>
       <div id="toast" role="status"></div>
     </main>
