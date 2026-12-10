@@ -583,6 +583,7 @@ const GUN_DEFAULTS = {
   mg: { mag: 100, reserve: 200 },
 };
 const HEAL_IDS = ['bandage', 'medkit'];
+const EXPLOSIVE_IDS = ['grenade', 'bomb', 'molotov', 'c4'];
 const savedOwnedWeapons = Array.isArray(saved.ownedWeapons) ? saved.ownedWeapons : [];
 const profile = {
   health: Number(saved.health) || 100,
@@ -599,7 +600,10 @@ const profile = {
     bandage: Math.max(0, Number(saved.supplies?.bandage ?? 0)) || 0,
     energy: Math.max(0, Number(saved.supplies?.energy ?? 0)) || 0,
     medkit: Math.max(0, Number(saved.supplies?.medkit ?? 1)) || 0,
+    grenade: Math.max(0, Number(saved.supplies?.grenade ?? 0)) || 0,
     bomb: Math.max(0, Number(saved.supplies?.bomb ?? 1)) || 0,
+    molotov: Math.max(0, Number(saved.supplies?.molotov ?? 0)) || 0,
+    c4: Math.max(0, Number(saved.supplies?.c4 ?? 0)) || 0,
     vest: Math.max(0, Number(saved.supplies?.vest ?? 0)) || 0,
   },
   shield: Math.max(0, Number(saved.shield ?? 0)) || 0,
@@ -608,7 +612,8 @@ const profile = {
   pistolId: WEAPON_BY_ID[saved.pistolId]?.category === 'pistols' && savedOwnedWeapons.includes(saved.pistolId) ? saved.pistolId : 'pistol',
   rifleId: WEAPON_BY_ID[saved.rifleId]?.category === 'rifles' && savedOwnedWeapons.includes(saved.rifleId) ? saved.rifleId : 'ak27',
   utilityId: HEAL_IDS.includes(saved.utilityId) ? saved.utilityId : 'medkit',
-  slot: ['melee', 'gun1', 'gun2', 'heal', 'bomb'].includes(saved.slot) ? saved.slot : 'gun1',
+  explosiveId: ITEM_BY_ID[saved.explosiveId]?.slot === 'explosive' ? saved.explosiveId : 'bomb',
+  slot: ['melee', 'gun1', 'gun2', 'explosive', 'heal'].includes(saved.slot) ? saved.slot : 'gun1',
   ammo: Object.fromEntries(Object.entries(GUN_DEFAULTS).map(([gunId, defaults]) => [gunId, {
     mag: Math.min(defaults.mag, Math.max(0, Number(saved.ammo?.[gunId]?.mag ?? defaults.mag))) || 0,
     reserve: Math.max(0, Number(saved.ammo?.[gunId]?.reserve ?? defaults.reserve)) || 0,
@@ -672,7 +677,7 @@ let lastStateSent = 0;
 const bombs = [];
 const tracers = [];
 const activeFlashes = [];
-const SLOTS = ['melee', 'gun1', 'gun2', 'heal', 'bomb'];
+const SLOTS = ['melee', 'gun1', 'gun2', 'explosive', 'heal'];
 const WEAPON_TABS = [
   { id: 'melee', label: '👊 Lucha' },
   { id: 'pistols', label: '🔫 Pistolas' },
@@ -984,7 +989,26 @@ function selectSlot(slotId) {
       updateHeldMesh();
       vision.rig.play('equip', performance.now());
       refreshHud();
-      showToast(`Ítem: ${ITEM_BY_ID[next].name}`);
+      showToast(`Curación: ${ITEM_BY_ID[next].name}`);
+    }
+    if (slotId === 'explosive') {
+      if (placedC4Entry) {
+        detonateC4(performance.now());
+        return;
+      }
+      const owned = EXPLOSIVE_IDS.filter((id) => (profile.supplies[id] ?? 0) > 0);
+      if (!owned.length) {
+        showToast('No tienes explosivos: cómpralos en la tienda.');
+        return;
+      }
+      const currentIndex = owned.indexOf(profile.explosiveId);
+      const next = owned[(currentIndex + 1) % owned.length] ?? owned[0];
+      profile.explosiveId = next;
+      persist();
+      updateHeldMesh();
+      vision.rig.play('equip', performance.now());
+      refreshHud();
+      showToast(`Explosivo: ${ITEM_BY_ID[next].name}`);
     }
     return;
   }
@@ -1000,11 +1024,16 @@ function updateHeldMesh() {
   if (gun) {
     vision.rig.setWeapon(gun.createMesh(), 'gun');
   } else if (profile.slot === 'melee') {
-    vision.rig.setWeapon(profile.weaponId === 'fists' ? null : WEAPON_BY_ID[profile.weaponId].createMesh(), 'melee');
+    const weaponId = profile.weaponId;
+    const preset = weaponId === 'bat' || weaponId === 'hammer' ? 'melee2h'
+      : weaponId === 'chair' ? 'chair' : 'melee';
+    vision.rig.setWeapon(weaponId === 'fists' ? null : WEAPON_BY_ID[weaponId].createMesh(), preset);
+  } else if (profile.slot === 'explosive') {
+    vision.rig.setWeapon(ITEM_BY_ID[profile.explosiveId].createMesh(), 'item');
   } else if (profile.slot === 'heal') {
     vision.rig.setWeapon(ITEM_BY_ID[profile.utilityId].createMesh(), 'item');
   } else {
-    vision.rig.setWeapon(ITEM_BY_ID.bomb.createMesh(), 'item');
+    vision.rig.setWeapon(null, 'melee');
   }
 }
 
@@ -1018,8 +1047,8 @@ function refreshHud() {
   ui.damage.textContent = effectiveDamage();
   ui.money.textContent = `$${profile.money}`;
   ui.kills.textContent = profile.kills;
-  ui.medkits.textContent = profile.supplies.medkit ?? 0;
-  ui.bombs.textContent = profile.supplies.bomb ?? 0;
+  ui.medkits.textContent = profile.supplies[profile.utilityId] ?? 0;
+  ui.bombs.textContent = profile.supplies[profile.explosiveId] ?? 0;
   ui.shield.textContent = profile.shield ?? 0;
   ui.rebirths.textContent = profile.rebirths;
   ui.zone.textContent = zone === 'sky' ? 'Lobby en el Cielo · y = 65' : 'Pueblo-Ciudad · y = 0';
@@ -1030,7 +1059,8 @@ function refreshHud() {
   if (gun) weaponText = `${gun.name} · ${gunAmmo.mag}/${gunAmmo.reserve}`;
   else if (profile.slot === 'melee') weaponText = `${WEAPON_BY_ID[profile.weaponId].name} · ${ITEMS.find((item) => item.id === profile.itemId)?.name ?? ''}`;
   else if (profile.slot === 'heal') weaponText = `${ITEM_BY_ID[profile.utilityId].name} · click para usar`;
-  else weaponText = '💣 Bomba · click para lanzar';
+  else if (profile.slot === 'explosive') weaponText = `${ITEM_BY_ID[profile.explosiveId].name} · click para usar`;
+  else weaponText = 'Puños · guardia de lucha';
   ui.weapon.textContent = weaponText;
   ui.training.hidden = zone !== 'sky';
   ui.portal.hidden = zone !== 'sky' || (!fightOpen && !practiceMode);
@@ -1038,12 +1068,20 @@ function refreshHud() {
   refreshAbilityHud();
 }
 
+const BOT_LOADOUT = ['bat', 'chair', 'pistol', 'ak27'];
+
 function addBot(index, position, practice = false) {
   const avatar = createAvatar([0xb94f51, 0x8c58bd, 0x31968e][index % 3]);
   avatar.root.position.set(position.x, position.y, position.z);
   const bar = createHealthBar();
   bar.group.position.y = 2.35;
   avatar.root.add(bar.group);
+  const weaponDef = WEAPON_BY_ID[BOT_LOADOUT[index % BOT_LOADOUT.length]];
+  const weaponMesh = weaponDef.createMesh();
+  weaponMesh.scale.setScalar(2.4);
+  weaponMesh.position.set(0.42, 1.12, -0.22);
+  weaponMesh.rotation.set(0.2, Math.PI, 0.12);
+  avatar.root.add(weaponMesh);
   scene.add(avatar.root);
   others.push({
     id: practice ? `practice-bot-${index}` : `dev-bot-${index}`,
@@ -1054,6 +1092,9 @@ function addBot(index, position, practice = false) {
     damage: practice ? 6 : 8,
     yaw: 0,
     nextAttack: 0,
+    nextShot: 0,
+    weaponId: weaponDef.id,
+    ranged: weaponDef.type === 'gun',
     respawnAt: 0,
     alive: true,
     isBot: true,
@@ -1162,12 +1203,12 @@ function attack() {
     shoot(gun);
     return;
   }
-  if (profile.slot === 'heal') {
-    useUtility(profile.utilityId);
+  if (profile.slot === 'explosive') {
+    useExplosive(profile.explosiveId);
     return;
   }
-  if (profile.slot === 'bomb') {
-    useUtility('bomb');
+  if (profile.slot === 'heal') {
+    useUtility(profile.utilityId);
     return;
   }
   meleeAttack();
@@ -1340,13 +1381,6 @@ function useUtility(itemId) {
   if (!item) return;
   if ((profile.supplies[itemId] ?? 0) <= 0) {
     showToast(`No tienes ${item.name}. Cómpralo en la tienda de ítems.`);
-    return;
-  }
-  if (itemId === 'bomb') {
-    profile.supplies.bomb -= 1;
-    persist();
-    refreshHud();
-    throwBomb();
     return;
   }
   if (item.heal && profile.health >= profile.maxHealth) {
@@ -1590,9 +1624,52 @@ function refreshAbilityHud(now = performance.now()) {
   }
 }
 
-function throwBomb() {
+let placedC4Entry = null;
+const fireZones = [];
+
+function useExplosive(itemId) {
+  const item = ITEM_BY_ID[itemId];
+  if (!item) return;
+  if (itemId === 'c4' && placedC4Entry) {
+    detonateC4(performance.now());
+    return;
+  }
+  if ((profile.supplies[itemId] ?? 0) <= 0) {
+    showToast(`No tienes ${item.name}. C\u00f3mpralo en la tienda de \u00edtems.`);
+    return;
+  }
+  profile.supplies[itemId] -= 1;
+  persist();
+  refreshHud();
+  if (itemId === 'bomb') throwPlanted(item);
+  else throwArc(item);
+}
+
+function throwArc(config) {
   vision.rig.play('attack');
-  const config = ITEM_BY_ID.bomb;
+  const yaw = vision.yaw;
+  const startX = localRoot.position.x - Math.sin(yaw) * 0.9;
+  const startZ = localRoot.position.z - Math.cos(yaw) * 0.9;
+  const ground = zone === 'town' ? floorAt(startX, startZ) : 65;
+  const mesh = config.createMesh();
+  mesh.position.set(startX, localRoot.position.y + 1.45, startZ);
+  scene.add(mesh);
+  bombs.push({
+    mesh,
+    itemId: config.id,
+    velocity: new THREE.Vector3(-Math.sin(yaw) * 6.5, 4.4, -Math.cos(yaw) * 6.5),
+    ground,
+    fuseEnd: config.fuse ? performance.now() + config.fuse * 1000 : 0,
+    zoneMesh: null,
+    flash: null,
+  });
+  if (config.id === 'grenade') showToast('\ud83e\udde8 Granada lanzada: explota en 2.5s, \u00a1al\u00e9jate!');
+  else if (config.id === 'molotov') showToast('\ud83d\udd25 Molotov lanzado: fuego en el \u00e1rea, \u00a1no pises las llamas!');
+  else showToast('\ud83d\udce1 C4 lanzada: detona con Q o [4].');
+}
+
+function throwPlanted(config) {
+  vision.rig.play('attack');
   const yaw = vision.yaw;
   const startX = localRoot.position.x - Math.sin(yaw) * 1.1;
   const startZ = localRoot.position.z - Math.cos(yaw) * 1.1;
@@ -1609,18 +1686,83 @@ function throwBomb() {
   scene.add(dangerZone);
   bombs.push({
     mesh,
-    zoneMesh: dangerZone,
+    itemId: config.id,
     velocity: new THREE.Vector3(-Math.sin(yaw) * 5, 3.4, -Math.cos(yaw) * 5),
     ground,
     fuseEnd: performance.now() + config.fuse * 1000,
+    zoneMesh: dangerZone,
     flash: null,
   });
-  showToast('💣 Dinamita encendida: ¡aléjate, el daño alcanza a todos!');
+  showToast('\ud83d\udca3 Dinamita encendida: \u00a1al\u00e9jate, el da\u00f1o alcanza a todos!');
+}
+
+function detonateC4(now) {
+  if (!placedC4Entry) return;
+  const entry = placedC4Entry;
+  placedC4Entry = null;
+  detonate(entry, now);
+}
+
+function createFireZone(x, z, ground, config, now) {
+  const group = new THREE.Group();
+  group.position.set(x, ground + 0.05, z);
+  const disc = new THREE.Mesh(
+    new THREE.CircleGeometry(config.burnRadius, 30),
+    new THREE.MeshBasicMaterial({ color: 0xff7b2d, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false }),
+  );
+  disc.rotation.x = -Math.PI / 2;
+  group.add(disc);
+  for (let flame = 0; flame < 7; flame += 1) {
+    const flameMesh = new THREE.Mesh(
+      new THREE.ConeGeometry(0.22 + Math.random() * 0.14, 0.8 + Math.random() * 0.7, 8),
+      new THREE.MeshBasicMaterial({ color: flame % 2 ? 0xffa53d : 0xff5722, transparent: true, opacity: 0.75 }),
+    );
+    const angle = Math.random() * Math.PI * 2;
+    const radius = Math.random() * config.burnRadius * 0.8;
+    flameMesh.position.set(Math.cos(angle) * radius, 0.4, Math.sin(angle) * radius);
+    group.add(flameMesh);
+  }
+  scene.add(group);
+  fireZones.push({ mesh: group, until: now + config.burnTime * 1000, nextTick: 0, config });
+}
+
+function updateFireZones(dt, now) {
+  for (let index = fireZones.length - 1; index >= 0; index -= 1) {
+    const fireZone = fireZones[index];
+    if (now >= fireZone.until) {
+      scene.remove(fireZone.mesh);
+      fireZone.mesh.traverse((child) => {
+        if (child.geometry) child.geometry.dispose();
+        if (child.material) child.material.dispose();
+      });
+      fireZones.splice(index, 1);
+      continue;
+    }
+    fireZone.mesh.children[0].material.opacity = 0.26 + 0.16 * Math.abs(Math.sin(now / 130));
+    for (let flame = 1; flame < fireZone.mesh.children.length; flame += 1) {
+      fireZone.mesh.children[flame].scale.y = 0.8 + 0.35 * Math.sin(now / 90 + flame * 1.7);
+    }
+    if (now < fireZone.nextTick) continue;
+    fireZone.nextTick = now + 500;
+    const center = fireZone.mesh.position;
+    if (zone === 'town'
+      && Math.hypot(localRoot.position.x - center.x, localRoot.position.z - center.z) <= fireZone.config.burnRadius
+      && Math.abs(localRoot.position.y - center.y) < 2.2) {
+      takeDamage(fireZone.config.burnDamage);
+    }
+    for (const opponent of others) {
+      if (!opponent.alive) continue;
+      if (Math.hypot(opponent.root.position.x - center.x, opponent.root.position.z - center.z) <= fireZone.config.burnRadius) {
+        opponent.health -= fireZone.config.burnDamage;
+        if (opponent.health <= 0) defeatOpponent(opponent, now);
+      }
+    }
+  }
 }
 
 function detonate(bomb, now) {
-  const config = ITEM_BY_ID.bomb;
-  const center = bomb.zoneMesh.position;
+  const config = ITEM_BY_ID[bomb.itemId] ?? ITEM_BY_ID.bomb;
+  const center = (bomb.zoneMesh ?? bomb.mesh).position;
   const flash = new THREE.Mesh(
     new THREE.SphereGeometry(1.1, 20, 14),
     new THREE.MeshBasicMaterial({ color: 0xffb14d, transparent: true, opacity: 0.85 }),
@@ -1629,7 +1771,7 @@ function detonate(bomb, now) {
   scene.add(flash);
   bomb.flash = flash;
   bomb.mesh.visible = false;
-  bomb.zoneMesh.visible = false;
+  if (bomb.zoneMesh) bomb.zoneMesh.visible = false;
   for (const opponent of others) {
     if (!opponent.alive) continue;
     const distance = Math.hypot(opponent.root.position.x - center.x, opponent.root.position.z - center.z);
@@ -1641,7 +1783,7 @@ function detonate(bomb, now) {
   if (playerDistance <= config.blastRadius) takeDamage(config.blastDamage);
   persist();
   refreshHud();
-  showToast('💥 ¡La dinamita estalló!');
+  showToast(bomb.itemId === 'c4' ? '\ud83d\udce1 \u00a1La C4 estall\u00f3!' : '\ud83d\udca5 \u00a1La explosi\u00f3n estall\u00f3!');
 }
 
 function updateBombs(dt, now) {
@@ -1651,9 +1793,14 @@ function updateBombs(dt, now) {
       bomb.flash.scale.addScalar(dt * 13);
       bomb.flash.material.opacity -= dt * 1.9;
       if (bomb.flash.material.opacity <= 0) {
-        scene.remove(bomb.flash, bomb.mesh, bomb.zoneMesh);
+        scene.remove(bomb.flash, bomb.mesh);
+        if (bomb.zoneMesh) scene.remove(bomb.zoneMesh);
         bombs.splice(index, 1);
       }
+      continue;
+    }
+    if (bomb.itemId === 'c4' && bomb.stuck) {
+      bomb.mesh.rotation.y += dt * 2;
       continue;
     }
     bomb.velocity.y -= 18 * dt;
@@ -1661,15 +1808,30 @@ function updateBombs(dt, now) {
     if (bomb.mesh.position.y <= bomb.ground + 0.14) {
       bomb.mesh.position.y = bomb.ground + 0.14;
       bomb.velocity.set(0, 0, 0);
-    } else {
+      if (bomb.itemId === 'molotov') {
+        createFireZone(bomb.mesh.position.x, bomb.mesh.position.z, bomb.ground, ITEM_BY_ID.molotov, now);
+        scene.remove(bomb.mesh);
+        bombs.splice(index, 1);
+        showToast('\ud83d\udd25 \u00a1El molotov prendi\u00f3 el suelo!');
+        continue;
+      }
+      if (bomb.itemId === 'c4') {
+        bomb.stuck = true;
+        placedC4Entry = bomb;
+        showToast('\ud83d\udce1 C4 adherida: pulsa Q o [4] para detonarla.');
+        continue;
+      }
+    } else if (bomb.zoneMesh) {
       bomb.zoneMesh.position.x = bomb.mesh.position.x;
       bomb.zoneMesh.position.z = bomb.mesh.position.z;
     }
     bomb.mesh.rotation.y += dt * 5;
-    const pulse = 0.5 + 0.5 * Math.sin(now / 110);
-    bomb.zoneMesh.material.opacity = 0.16 + pulse * 0.3;
-    bomb.zoneMesh.scale.setScalar(0.9 + pulse * 0.1);
-    if (now >= bomb.fuseEnd) detonate(bomb, now);
+    if (bomb.zoneMesh) {
+      const pulse = 0.5 + 0.5 * Math.sin(now / 110);
+      bomb.zoneMesh.material.opacity = 0.16 + pulse * 0.3;
+      bomb.zoneMesh.scale.setScalar(0.9 + pulse * 0.1);
+    }
+    if (bomb.fuseEnd && now >= bomb.fuseEnd) detonate(bomb, now);
   }
 }
 
@@ -1752,8 +1914,8 @@ const SLOT_KEYS = {
   Digit1: 'melee', Numpad1: 'melee',
   Digit2: 'gun1', Numpad2: 'gun1',
   Digit3: 'gun2', Numpad3: 'gun2',
-  Digit4: 'heal', Numpad4: 'heal',
-  Digit5: 'bomb', Numpad5: 'bomb',
+  Digit4: 'explosive', Numpad4: 'explosive',
+  Digit5: 'heal', Numpad5: 'heal',
 };
 
 document.addEventListener('keydown', (event) => {
@@ -1799,8 +1961,8 @@ for (const button of document.querySelectorAll('[data-action]')) {
 for (const button of document.querySelectorAll('[data-supply]')) {
   button.addEventListener('pointerdown', (event) => {
     event.preventDefault();
-    if (button.dataset.supply === 'medkit') useUtility('medkit');
-    else useUtility('bomb');
+    if (button.dataset.supply === 'medkit') useUtility(profile.utilityId);
+    else useExplosive(profile.explosiveId);
   });
 }
 
@@ -1916,10 +2078,21 @@ function updateBots(dt, now) {
     const distance = Math.hypot(dx, dz);
     let botSpeed = 1.8;
     if (abilityActive('frost', now) && distance <= 6) botSpeed *= 0.3;
-    if (distance > 1.65) {
+    const stopDistance = opponent.ranged ? 12 : 1.65;
+    if (distance > stopDistance) {
       opponent.root.position.x += dx / distance * dt * botSpeed;
       opponent.root.position.z += dz / distance * dt * botSpeed;
       opponent.root.rotation.y = Math.atan2(dx, dz);
+    } else if (opponent.ranged && !abilityState.data.decoy) {
+      opponent.root.rotation.y = Math.atan2(dx, dz);
+      if (now > opponent.nextShot) {
+        opponent.nextShot = now + 900;
+        spawnTracer(
+          opponent.root.position.clone().setY(opponent.root.position.y + 1.3),
+          localRoot.position.clone().setY(localRoot.position.y + 1.2),
+        );
+        takeDamage(opponent.damage);
+      }
     } else if (!abilityState.data.decoy && now > opponent.nextAttack) {
       opponent.nextAttack = now + 1400;
       takeDamage(opponent.damage);
@@ -2017,6 +2190,7 @@ function animate() {
   vision.rig.update(now);
   updateBots(dt, now);
   updateBombs(dt, now);
+  updateFireZones(dt, now);
   updateAbility(now);
   refreshAbilityHud(now);
   jumpRing.scale.setScalar(1 + Math.sin(now / 300) * 0.04);

@@ -101,6 +101,123 @@ function bombMesh() {
   return group;
 }
 
+function grenadeMesh() {
+  const group = new THREE.Group();
+  const body = new THREE.Mesh(
+    new THREE.SphereGeometry(0.085, 14, 12),
+    new THREE.MeshStandardMaterial({ color: 0x3d5a3a, roughness: 0.55 }),
+  );
+  body.scale.y = 1.15;
+  group.add(body);
+  for (const ring of [-0.03, 0, 0.03]) {
+    const groove = new THREE.Mesh(
+      new THREE.TorusGeometry(0.082, 0.008, 6, 18),
+      new THREE.MeshStandardMaterial({ color: 0x2c422b, roughness: 0.6 }),
+    );
+    groove.rotation.x = Math.PI / 2;
+    groove.position.y = ring;
+    group.add(groove);
+  }
+  const lever = new THREE.Mesh(
+    new THREE.BoxGeometry(0.03, 0.09, 0.02),
+    new THREE.MeshStandardMaterial({ color: 0x9aa2ab, metalness: 0.7, roughness: 0.35 }),
+  );
+  lever.position.set(0.02, 0.11, 0);
+  lever.rotation.z = 0.3;
+  group.add(lever);
+  const pinRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.028, 0.007, 6, 12),
+    new THREE.MeshStandardMaterial({ color: 0xc9ced4, metalness: 0.75, roughness: 0.3 }),
+  );
+  pinRing.position.set(-0.03, 0.13, 0);
+  group.add(pinRing);
+  const spoon = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.016, 0.016, 0.07, 8),
+    new THREE.MeshStandardMaterial({ color: 0x6d6f74, metalness: 0.6, roughness: 0.35 }),
+  );
+  spoon.position.y = 0.11;
+  group.add(spoon);
+  return group;
+}
+
+function molotovMesh() {
+  const group = new THREE.Group();
+  const bottle = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.06, 0.075, 0.24, 12),
+    new THREE.MeshStandardMaterial({ color: 0x7fa055, roughness: 0.25, metalness: 0.1, transparent: true, opacity: 0.9 }),
+  );
+  group.add(bottle);
+  const fuel = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.055, 0.07, 0.15, 12),
+    new THREE.MeshStandardMaterial({ color: 0xd9772b, roughness: 0.4 }),
+  );
+  fuel.position.y = -0.03;
+  group.add(fuel);
+  const neck = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.028, 0.045, 0.1, 10),
+    new THREE.MeshStandardMaterial({ color: 0x7fa055, roughness: 0.25, transparent: true, opacity: 0.9 }),
+  );
+  neck.position.y = 0.17;
+  group.add(neck);
+  const cloth = new THREE.Mesh(
+    new THREE.SphereGeometry(0.045, 8, 6),
+    new THREE.MeshStandardMaterial({ color: 0xd8c290, roughness: 0.95 }),
+  );
+  cloth.position.y = 0.23;
+  group.add(cloth);
+  const flame = new THREE.Mesh(
+    new THREE.ConeGeometry(0.025, 0.09, 8),
+    new THREE.MeshBasicMaterial({ color: 0xffa53d }),
+  );
+  flame.position.set(0.01, 0.31, 0);
+  flame.rotation.z = 0.2;
+  group.add(flame);
+  for (const ring of [-0.06, 0.02]) {
+    const tape = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.062, 0.062, 0.02, 12),
+      new THREE.MeshStandardMaterial({ color: 0xc4372c, roughness: 0.6 }),
+    );
+    tape.position.y = ring;
+    group.add(tape);
+  }
+  return group;
+}
+
+function c4Mesh() {
+  const group = new THREE.Group();
+  const block = new THREE.Mesh(
+    new THREE.BoxGeometry(0.22, 0.1, 0.14),
+    new THREE.MeshStandardMaterial({ color: 0xd8d3bd, roughness: 0.7 }),
+  );
+  group.add(block);
+  const tape = new THREE.Mesh(
+    new THREE.BoxGeometry(0.224, 0.034, 0.144),
+    new THREE.MeshStandardMaterial({ color: 0x3a3f45, roughness: 0.6 }),
+  );
+  tape.position.y = 0.01;
+  group.add(tape);
+  const receiver = new THREE.Mesh(
+    new THREE.BoxGeometry(0.05, 0.05, 0.05),
+    new THREE.MeshStandardMaterial({ color: 0x2a2e33, metalness: 0.5, roughness: 0.4 }),
+  );
+  receiver.position.set(0.08, 0.07, 0);
+  group.add(receiver);
+  const light = new THREE.Mesh(
+    new THREE.SphereGeometry(0.012, 8, 6),
+    new THREE.MeshBasicMaterial({ color: 0xff2d2d }),
+  );
+  light.position.set(0.08, 0.1, 0);
+  group.add(light);
+  const antenna = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.004, 0.004, 0.1, 6),
+    new THREE.MeshStandardMaterial({ color: 0x9aa2ab, metalness: 0.7, roughness: 0.35 }),
+  );
+  antenna.position.set(-0.08, 0.09, 0);
+  antenna.rotation.z = -0.25;
+  group.add(antenna);
+  return group;
+}
+
 function vestMesh() {
   const group = new THREE.Group();
   const plate = new THREE.Mesh(
@@ -128,10 +245,13 @@ export const ITEMS = [
   { id: 'street-belt', name: 'Cinturón Callejero', type: 'belt', damage: 3, reach: 0.1, cooldown: -20, price: 250, createMesh: () => beltMesh(0x8c4a24, 0xf0bd45) },
   { id: 'cloud-belt', name: 'Cinturón del Cielo', type: 'belt', damage: 6, reach: 0.2, cooldown: -35, price: 600, createMesh: () => beltMesh(0x3157aa, 0x67e6ff) },
   { id: 'champion-belt', name: 'Cinturón de Campeón', type: 'belt', damage: 10, reach: 0.25, cooldown: -55, price: 1200, createMesh: () => beltMesh(0x71213f, 0xffd24b) },
-  { id: 'bandage', name: '🩹 Vendas Rápidas', type: 'tactic', price: 80, heal: 0.25, createMesh: bandageMesh },
+  { id: 'bandage', name: '🩹 Vendas Rápidas', type: 'tactic', slot: 'heal', price: 80, heal: 0.25, createMesh: bandageMesh },
   { id: 'energy', name: '⚡ Bebida Energética', type: 'tactic', price: 120, speedBoost: 15, speedMultiplier: 1.35, createMesh: energyMesh },
-  { id: 'medkit', name: '🏥 Botiquín', type: 'tactic', price: 200, heal: 0.6, createMesh: medkitMesh },
-  { id: 'bomb', name: '💣 Bomba / Dinamita', type: 'tactic', price: 250, fuse: 3, blastRadius: 6, blastDamage: 65, createMesh: bombMesh },
+  { id: 'medkit', name: '🏥 Botiquín', type: 'tactic', slot: 'heal', price: 200, heal: 0.6, createMesh: medkitMesh },
+  { id: 'grenade', name: '🧨 Granada de Mano', type: 'tactic', slot: 'explosive', price: 180, fuse: 2.5, blastRadius: 5, blastDamage: 55, createMesh: grenadeMesh },
+  { id: 'bomb', name: '💣 Dinamita con Mecha', type: 'tactic', slot: 'explosive', price: 250, fuse: 3, blastRadius: 6, blastDamage: 65, createMesh: bombMesh },
+  { id: 'molotov', name: '🔥 Cóctel Molotov', type: 'tactic', slot: 'explosive', price: 300, burnTime: 5, burnRadius: 3, burnDamage: 14, createMesh: molotovMesh },
+  { id: 'c4', name: '📡 Carga C4 Remota', type: 'tactic', slot: 'explosive', price: 450, blastRadius: 6.5, blastDamage: 85, createMesh: c4Mesh },
   { id: 'vest', name: '🛡️ Chaleco de Luchador', type: 'tactic', price: 400, shield: 50, createMesh: vestMesh },
 ];
 
