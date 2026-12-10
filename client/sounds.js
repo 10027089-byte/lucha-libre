@@ -218,6 +218,16 @@ export function playDeepExplosion() {
   burst({ duration: 0.9, volume: 0.12, freq: 320, freqEnd: 50, delay: 0.8 });
 }
 
+export function playSlide() {
+  burst({ duration: 0.45, volume: 0.3, freq: 950, freqEnd: 280, q: 1.2 });
+  tone({ type: 'triangle', freq: 140, freqEnd: 70, duration: 0.3, volume: 0.14 });
+}
+
+export function playDash() {
+  burst({ duration: 0.18, volume: 0.24, freq: 700, freqEnd: 2600, type: 'highpass' });
+  tone({ type: 'sine', freq: 320, freqEnd: 720, duration: 0.14, volume: 0.12 });
+}
+
 export function playEpicChord() {
   for (const [freq, volume] of [[261.63, 0.16], [329.63, 0.13], [392, 0.13], [523.25, 0.11], [659.25, 0.07]]) {
     tone({ type: 'sine', freq, duration: 2.8, volume });

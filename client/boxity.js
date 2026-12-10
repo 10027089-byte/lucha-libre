@@ -136,6 +136,37 @@ export function isCreator() {
   return player.creator || import.meta.env.DEV;
 }
 
+export function submitScore(kills = 0) {
+  const submit = pickMethod(sdk()?.api, ['submitScore', 'sendScore', 'reportScore']);
+  if (submit) {
+    try {
+      Promise.resolve(submit('kills', kills)).catch(() => {});
+    } catch {}
+  }
+  try {
+    const board = JSON.parse(localStorage.getItem(storageKey('leaderboard')) || '[]');
+    board.push({ id: player.id, name: player.name, kills, at: Date.now() });
+    board.sort((a, b) => b.kills - a.kills);
+    localStorage.setItem(storageKey('leaderboard'), JSON.stringify(board.slice(0, 50)));
+  } catch {}
+  return kills;
+}
+
+export function reportDeath(context = {}) {
+  const report = pickMethod(sdk()?.api, ['reportDeath', 'reportEvent']);
+  if (report) {
+    try {
+      Promise.resolve(report('death', context)).catch(() => {});
+    } catch {}
+  }
+  try {
+    const deaths = JSON.parse(localStorage.getItem(storageKey('deaths')) || '[]');
+    deaths.push({ at: Date.now(), id: player.id, ...context });
+    localStorage.setItem(storageKey('deaths'), JSON.stringify(deaths.slice(-50)));
+  } catch {}
+  return true;
+}
+
 if (typeof window !== 'undefined') {
-  window.Boxity = { init, getPlayer, onPlayerJoin, onPlayerLeave, sendPlayerState, saveData, loadData, isCreator };
+  window.Boxity = { init, getPlayer, onPlayerJoin, onPlayerLeave, sendPlayerState, saveData, loadData, isCreator, submitScore, reportDeath };
 }

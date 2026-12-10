@@ -6,6 +6,7 @@ import * as sounds from './sounds.js';
 import { ABILITIES, ABILITY_BY_ID, RARITY_BY_ID, abilityDuration, upgradeCost, MAX_LEVEL } from './abilities.js';
 import { createVision } from './vision.js';
 import { createTrailer } from './cinematica.js';
+import { createMovimientos, trySlide, tryDash, SLIDE_SPEED, DASH_SPEED } from './movimientos.js';
 import * as Boxity from './boxity.js';
 import './styles.css';
 
@@ -799,6 +800,7 @@ const touchKeys = new Set();
 let aimHeld = false;
 let adsActive = false;
 let pointer = null;
+const mov = createMovimientos();
 let lastPointer = null;
 let lastStateSent = 0;
 const bombs = [];
@@ -1575,7 +1577,10 @@ function takeDamage(amount, sourcePos = null) {
     amount -= absorbed;
   }
   profile.health = Math.max(0, profile.health - amount);
-  if (profile.health <= 0) respawn();
+  if (profile.health <= 0) {
+    Boxity.reportDeath({ zone, kills: profile.kills });
+    respawn();
+  }
   refreshHud();
 }
 
@@ -1585,6 +1590,7 @@ function defeatOpponent(opponent, now) {
   opponent.respawnAt = now + 5000;
   profile.kills += 1;
   profile.money += 100;
+  Boxity.submitScore(profile.kills);
   persist();
 }
 
@@ -2406,8 +2412,35 @@ function animate() {
   if (ui.crosshair) ui.crosshair.style.setProperty('--gap', `${crosshairGap}px`);
   const length = Math.hypot(forward, sideways) || 1;
   const yaw = vision.yaw;
-  localRoot.position.x += (-Math.sin(yaw) * forward + Math.cos(yaw) * sideways) / length * speed * dt;
-  localRoot.position.z += (-Math.cos(yaw) * forward - Math.sin(yaw) * sideways) / length * speed * dt;
+  const moveX = (-Math.sin(yaw) * forward + Math.cos(yaw) * sideways) / length;
+  const moveZ = (-Math.cos(yaw) * forward - Math.sin(yaw) * sideways) / length;
+  if (keys.has('KeyC') && trySlide(mov, now, { grounded, sprinting })) {
+    mov.slideDir = moveX || moveZ ? { x: moveX, z: moveZ } : { x: -Math.sin(yaw), z: -Math.cos(yaw) };
+    sounds.playSlide();
+  }
+  const sliding = now < mov.slideUntil;
+  if (sliding) {
+    localRoot.position.x += mov.slideDir.x * SLIDE_SPEED * dt;
+    localRoot.position.z += mov.slideDir.z * SLIDE_SPEED * dt;
+  } else {
+    localRoot.position.x += moveX * speed * dt;
+    localRoot.position.z += moveZ * speed * dt;
+  }
+  if (keys.has('KeyV') && tryDash(mov, now)) {
+    const dashLength = Math.hypot(forward, sideways) || 1;
+    mov.dashDir = forward || sideways
+      ? { x: (-Math.sin(yaw) * forward + Math.cos(yaw) * sideways) / dashLength, z: (-Math.cos(yaw) * forward - Math.sin(yaw) * sideways) / dashLength }
+      : { x: -Math.sin(yaw), z: -Math.cos(yaw) };
+    sounds.playDash();
+  }
+  if (now < mov.dashUntil) {
+    localRoot.position.x += mov.dashDir.x * DASH_SPEED * dt;
+    localRoot.position.z += mov.dashDir.z * DASH_SPEED * dt;
+  }
+  const cameraTargetY = sliding ? 0.95 : 1.62;
+  if (Math.abs(camera.position.y - cameraTargetY) > 0.01) {
+    camera.position.y += (cameraTargetY - camera.position.y) * Math.min(1, dt * 9);
+  }
   if (zone === 'town') {
     localRoot.position.x = THREE.MathUtils.clamp(localRoot.position.x, -90, 90);
     localRoot.position.z = THREE.MathUtils.clamp(localRoot.position.z, -90, 90);
