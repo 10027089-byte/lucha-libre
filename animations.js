@@ -137,7 +137,7 @@ export function createFirstPersonRig(camera) {
     setWeapon(mesh, preset = 'item') {
       const presets = {
         gun1h: { scale: 1.81, grip: [0, -0.11, 0.05], rot: [0.04, 0.18, 0.05], twoHanded: false },
-        gun2h: { scale: 1.81, grip: [0, -0.11, 0.05], foregrip: [0, 0.02, -0.32], rot: [0.04, 0.38, 0.05], leftRot: [0.14, -0.55, -0.28], twoHanded: true },
+        gun2h: { scale: 1.6, grip: [0, -0.12, 0.12], foregrip: [0, -0.01, -0.36], rot: [0.04, 0.38, 0.05], leftRot: [0.14, -0.55, -0.28], twoHanded: true },
         duals: { scale: 1.81, grip: [0.06, -0.11, 0.045], foregrip: [-0.06, -0.11, 0.045], rot: [0.04, 0.12, 0.05], twoHanded: true },
         melee: { scale: 1.19, grip: [0, -0.1, 0.18], rot: [0.42, -0.2, 0.12], twoHanded: false },
         melee2h: { scale: 1.19, grip: [0, -0.15, 0.1], foregrip: [0, -0.13, 0.3], rot: [0.35, -0.3, 0.1], twoHanded: true },
