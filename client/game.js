@@ -754,7 +754,22 @@ profile.health = Math.min(profile.maxHealth, profile.health);
 const local = createAvatar(playerData.shirtColor ?? 0x3574c5, playerData.skinColor ?? 0xe4b99a);
 scene.add(local.root);
 const vision = createVision({ camera, playerRoot: local.root, head: local.head, canvas });
-vision.rig.setPalette({ skinColor: playerData.skinColor, shirtColor: playerData.shirtColor });
+
+function applyBoxityAppearance() {
+  const appearance = Boxity.getAppearance?.() ?? {};
+  const skinColor = appearance.skinColor ?? playerData.skinColor;
+  const shirtColor = appearance.shirtColor ?? playerData.shirtColor;
+  if (skinColor !== null && skinColor !== undefined) playerData.skinColor = skinColor;
+  if (shirtColor !== null && shirtColor !== undefined) playerData.shirtColor = shirtColor;
+  for (const mesh of local.root.children) {
+    if (!mesh.isMesh) continue;
+    if (mesh === local.head) mesh.material.color.set(skinColor ?? mesh.material.color);
+    else if (mesh.material?.color?.getHexString?.() && mesh.material.color.getHex() !== 0x303b50) mesh.material.color.set(shirtColor ?? mesh.material.color);
+  }
+  vision.rig.setPalette({ skinColor: playerData.skinColor, shirtColor: playerData.shirtColor });
+  if (appearance.outfit) Boxity.dressOutfit(appearance.outfit);
+}
+applyBoxityAppearance();
 const localRoot = local.root;
 localRoot.position.set(0, 65, 8);
 
@@ -2399,7 +2414,7 @@ document.addEventListener('keydown', (event) => {
   if (event.code === 'KeyF' && !event.repeat) activateAbility();
   if (event.code === 'Escape') {
     if (openShopKind) closeShop();
-    else if (Boxity.openMenu()) {
+    else if (Boxity.reportEscape() && Boxity.showMenu()) {
       if (document.pointerLockElement) document.exitPointerLock();
     }
   }
@@ -2540,12 +2555,21 @@ Boxity.onReset(() => {
   respawn();
   showToast('🔄 Personaje reiniciado: de vuelta al Lobby.');
 });
-Boxity.onEmote(() => {
+Boxity.onEmote((data) => {
   vision.rig.play('emote', performance.now());
+  const remote = typeof data === 'object' && data?.playerId ? Boxity.getRoomPlayers?.().find((entry) => entry.id === data.playerId) : null;
+  if (remote?.outfit) Boxity.dressOutfit(remote.outfit);
+});
+Boxity.onPlayerJoin((remote) => {
+  const roster = Boxity.getRoomPlayers?.() ?? [];
+  const entry = roster.find((player) => player.id === remote?.id);
+  if (entry?.outfit) Boxity.dressOutfit(entry.outfit);
 });
 
 function applySettings(settings = {}) {
   if (settings.volume !== undefined) sounds.setMasterVolume(settings.volume);
+  const music = settings.music ?? settings.musicVolume;
+  if (music !== undefined) sounds.setMusicVolume(music);
   const quality = String(settings.quality ?? '').toLowerCase();
   if (quality === 'low') {
     renderer.setPixelRatio(1);

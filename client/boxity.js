@@ -314,7 +314,51 @@ export function openMenu() {
       return true;
     } catch {}
   }
+  const portalShow = pickMethod(S?.portal, ['showMenu']);
+  if (portalShow) {
+    try {
+      portalShow(true);
+      notifyMenu(true);
+      return true;
+    } catch {}
+  }
   return false;
+}
+
+export function reportEscape() {
+  const S = sdk();
+  const report = pickMethod(S?.portal, ['reportEscape', 'escape', 'onEscape']) ?? pickMethod(S, ['reportEscape']);
+  if (report) {
+    try {
+      Promise.resolve(report()).catch(() => {});
+    } catch {}
+  }
+  return true;
+}
+
+export function showMenu(open = true) {
+  const S = sdk();
+  const show = pickMethod(S?.portal, ['showMenu']) ?? pickMethod(S?.ui, ['showMenu']);
+  if (show) {
+    try {
+      show(Boolean(open));
+      notifyMenu(Boolean(open));
+      return true;
+    } catch {}
+  }
+  return openMenu();
+}
+
+export function getOutfit() {
+  return player.outfit ?? null;
+}
+
+export function getAppearance() {
+  return {
+    skinColor: player.skinColor ?? null,
+    shirtColor: player.shirtColor ?? null,
+    outfit: player.outfit ?? null,
+  };
 }
 
 function notifyMenu(open) {
@@ -471,5 +515,9 @@ if (typeof window !== 'undefined') {
     getSettings,
     onSettings,
     reportStats,
+    reportEscape,
+    showMenu,
+    getOutfit,
+    getAppearance,
   };
 }

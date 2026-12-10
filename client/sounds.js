@@ -3,6 +3,8 @@ let muted = false;
 let noiseBuffer = null;
 let master = null;
 let masterVolume = 1;
+let musicBus = null;
+let musicVolume = 1;
 
 function output(ctxRef) {
   if (!master || master.context !== ctxRef) {
@@ -11,6 +13,23 @@ function output(ctxRef) {
     master.connect(ctxRef.destination);
   }
   return master;
+}
+
+function musicOutput(ctxRef) {
+  const out = output(ctxRef);
+  if (!musicBus || musicBus.context !== ctxRef) {
+    musicBus = ctxRef.createGain();
+    musicBus.gain.value = muted ? 0 : musicVolume;
+    musicBus.connect(out);
+  }
+  return musicBus;
+}
+
+export function setMusicVolume(volume) {
+  musicVolume = Math.min(1, Math.max(0, Number(volume)));
+  if (Number.isNaN(musicVolume)) musicVolume = 1;
+  if (musicBus) musicBus.gain.value = muted ? 0 : musicVolume;
+  return musicVolume;
 }
 
 function audio() {
@@ -199,7 +218,7 @@ export function startWind() {
   const gain = ctxRef.createGain();
   gain.gain.setValueAtTime(0.0001, ctxRef.currentTime);
   gain.gain.exponentialRampToValueAtTime(0.22, ctxRef.currentTime + 0.6);
-  src.connect(filter).connect(gain).connect(ctxRef.destination);
+  src.connect(filter).connect(gain).connect(musicOutput(ctxRef));
   src.start();
   wind = { src, gain };
 }
