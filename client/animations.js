@@ -49,6 +49,15 @@ function part(geo, material) {
   return new THREE.Mesh(geo, material);
 }
 
+function toColor(value, fallback) {
+  if (typeof value === 'number' && Number.isFinite(value)) return new THREE.Color(value);
+  if (typeof value === 'string') {
+    const hex = value.trim().replace('#', '');
+    if (/^[0-9a-f]{6}$/i.test(hex) || /^[0-9a-f]{3}$/i.test(hex)) return new THREE.Color(`#${hex}`);
+  }
+  return new THREE.Color(fallback);
+}
+
 function makeDetailedArm(sleeveColor, mirror = false) {
   const limb = new THREE.Group();
   const skin = new THREE.MeshStandardMaterial({ color: 0xe7b899, roughness: 0.82 });
@@ -114,6 +123,7 @@ function makeDetailedArm(sleeveColor, mirror = false) {
   limb.userData.fist = fistGroup;
   limb.userData.thumb = thumb;
   limb.userData.mirror = mirror;
+  limb.userData.materials = { skin, cloth, clothDark };
   return limb;
 }
 
@@ -129,7 +139,7 @@ function curlHand(limb, amount) {
   if (thumb) thumb.rotation.x = -amount * 0.3;
 }
 
-export function createFirstPersonRig(camera) {
+export function createFirstPersonRig(camera, palette = null) {
   const rig = new THREE.Group();
   const leftArm = makeDetailedArm(0x315d9c, true);
   const rightArm = makeDetailedArm(0x315d9c, false);
@@ -138,10 +148,25 @@ export function createFirstPersonRig(camera) {
   rig.add(leftArm, rightArm);
   camera.add(rig);
 
+  const setPalette = (appearance) => {
+    const skinColor = toColor(appearance?.skinColor ?? appearance?.skin, 0xe7b899);
+    const sleeveColor = toColor(appearance?.shirtColor ?? appearance?.sleeve ?? appearance?.sleeveColor, 0x315d9c);
+    const darkColor = sleeveColor.clone().multiplyScalar(0.62);
+    for (const arm of [leftArm, rightArm]) {
+      const mats = arm.userData.materials;
+      if (!mats) continue;
+      mats.skin.color.copy(skinColor);
+      mats.cloth.color.copy(sleeveColor);
+      mats.clothDark.color.copy(darkColor);
+    }
+  };
+  if (palette) setPalette(palette);
+
   return {
     rig,
     leftArm,
     rightArm,
+    setPalette,
     action: 'idle',
     actionStarted: 0,
     combo: 0,

@@ -663,13 +663,13 @@ function resolveCollisions(pos) {
   }
 }
 
-function createAvatar(color = 0x3574c5) {
+function createAvatar(color = 0x3574c5, skinColor = 0xe4b99a) {
   const root = new THREE.Group();
   const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.36, 0.58, 5, 10), mat(color));
   body.position.y = 1.03;
   body.castShadow = true;
   root.add(body);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 16, 12), mat(0xe4b99a));
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 16, 12), mat(skinColor));
   head.position.y = 1.8;
   head.castShadow = true;
   root.add(head);
@@ -749,9 +749,10 @@ const profile = {
 profile.maxHealth = Math.max(100, profile.maxHealth);
 profile.health = Math.min(profile.maxHealth, profile.health);
 
-const local = createAvatar();
+const local = createAvatar(playerData.shirtColor ?? 0x3574c5, playerData.skinColor ?? 0xe4b99a);
 scene.add(local.root);
 const vision = createVision({ camera, playerRoot: local.root, head: local.head, canvas });
+vision.rig.setPalette({ skinColor: playerData.skinColor, shirtColor: playerData.shirtColor });
 const localRoot = local.root;
 localRoot.position.set(0, 65, 8);
 

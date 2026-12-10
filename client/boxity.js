@@ -6,6 +6,8 @@ const player = {
   name: 'Luchador',
   guest: true,
   outfit: null,
+  skinColor: 0xe7b899,
+  shirtColor: 0x315d9c,
   creator: import.meta.env.DEV,
 };
 
@@ -28,6 +30,39 @@ function pickMethod(api, names) {
     if (typeof api?.[name] === 'function') return api[name].bind(api);
   }
   return null;
+}
+
+function normalizeColor(value) {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string') {
+    const hex = value.trim().replace('#', '');
+    if (/^[0-9a-f]{6}$/i.test(hex)) return Number.parseInt(hex, 16);
+    if (/^[0-9a-f]{3}$/i.test(hex)) return Number.parseInt(hex.split('').map((c) => c + c).join(''), 16);
+  }
+  return null;
+}
+
+function extractAppearance(source) {
+  if (!source || typeof source !== 'object') return null;
+  const avatar = source.avatar && typeof source.avatar === 'object' ? source.avatar : source;
+  return {
+    skinColor: normalizeColor(avatar.skinColor ?? avatar.skin ?? avatar.skinTone ?? avatar.bodyColor),
+    shirtColor: normalizeColor(avatar.shirtColor ?? avatar.shirt ?? avatar.sleeveColor ?? avatar.torsoColor ?? avatar.topColor),
+  };
+}
+
+function upsertRoomPlayer(remote) {
+  if (!remote || typeof remote !== 'object' || !remote.id) return null;
+  const appearance = extractAppearance(remote) ?? {};
+  const entry = {
+    id: remote.id,
+    name: remote.name ?? remote.displayName ?? remote.username ?? 'Luchador',
+    outfit: remote.outfit ?? remote.outfitKey ?? null,
+    skinColor: appearance.skinColor,
+    shirtColor: appearance.shirtColor,
+  };
+  roomPlayers.set(remote.id, { ...(roomPlayers.get(remote.id) || {}), ...entry });
+  return entry;
 }
 
 function syncRoomPlayers(S) {
@@ -67,6 +102,13 @@ export async function init() {
         await S.character?.dress?.(outfitKey);
       }
     } catch {}
+    let outfitData = null;
+    try {
+      outfitData = await S.avatar?.getOutfit?.();
+    } catch {}
+    const appearance = { ...extractAppearance(user), ...extractAppearance(outfitData) };
+    if (appearance.skinColor !== null && appearance.skinColor !== undefined) player.skinColor = appearance.skinColor;
+    if (appearance.shirtColor !== null && appearance.shirtColor !== undefined) player.shirtColor = appearance.shirtColor;
     try {
       const loader = pickMethod(S.api, ['loadData', 'getData', 'load', 'get']);
       const cloud = loader ? await loader('profile') : null;
@@ -80,8 +122,60 @@ export async function init() {
       });
       S.chat?.attachBubble?.(player.id);
     } catch {}
-    roomPlayers.set(player.id, { id: player.id, name: player.name });
+    roomPlayers.set(player.id, {
+      id: player.id,
+      name: player.name,
+      outfit: player.outfit,
+      skinColor: player.skinColor,
+      shirtColor: player.shirtColor,
+    });
     syncRoomPlayers(S);
+    const roomApi = S.game ?? S;
+    const joinEvent = pickMethod(roomApi, ['onPlayerJoin', 'onPlayerJoined']);
+    const leaveEvent = pickMethod(roomApi, ['onPlayerLeave', 'onPlayerLeft']);
+    const playersEvent = pickMethod(roomApi, ['onPlayersChanged', 'onRoomPlayers', 'onRoomUpdate']);
+    if (joinEvent) {
+      try {
+        joinEvent((remote) => {
+          if (upsertRoomPlayer(remote)) {
+            for (const listener of joinListeners) listener(remote);
+          }
+          syncRoomPlayers(S);
+        });
+      } catch {}
+    }
+    if (leaveEvent) {
+      try {
+        leaveEvent((remote) => {
+          const id = typeof remote === 'object' ? remote?.id : remote;
+          if (id && roomPlayers.delete(id)) {
+            for (const listener of leaveListeners) listener(remote);
+          }
+          syncRoomPlayers(S);
+        });
+      } catch {}
+    }
+    if (playersEvent) {
+      try {
+        playersEvent((list) => {
+          if (!Array.isArray(list)) return;
+          const seen = new Set([player.id]);
+          for (const remote of list) {
+            const isNew = !roomPlayers.has(remote?.id);
+            if (upsertRoomPlayer(remote) && isNew && remote.id !== player.id) {
+              for (const listener of joinListeners) listener(remote);
+            }
+            seen.add(remote.id);
+          }
+          for (const id of [...roomPlayers.keys()]) {
+            if (!seen.has(id) && roomPlayers.delete(id)) {
+              for (const listener of leaveListeners) listener({ id });
+            }
+          }
+          syncRoomPlayers(S);
+        });
+      } catch {}
+    }
     try {
       await S.game?.loadingEnd?.();
       S.game?.gameplayStart?.();
@@ -110,11 +204,21 @@ export function onPlayerLeave(callback) {
 export function sendPlayerState(state) {
   if (state && typeof state === 'object' && state.id) {
     const existing = roomPlayers.get(state.id) || {};
-    roomPlayers.set(state.id, { ...existing, ...state });
+    roomPlayers.set(state.id, {
+      ...existing,
+      ...state,
+      outfit: existing.outfit ?? player.outfit,
+      skinColor: existing.skinColor ?? player.skinColor,
+      shirtColor: existing.shirtColor ?? player.shirtColor,
+    });
   }
   localState = { ...localState, ...state };
   syncRoomPlayers(sdk());
   return localState;
+}
+
+export function getRoomPlayers() {
+  return Array.from(roomPlayers.values());
 }
 
 export function saveData(key, value) {
@@ -168,5 +272,5 @@ export function reportDeath(context = {}) {
 }
 
 if (typeof window !== 'undefined') {
-  window.Boxity = { init, getPlayer, onPlayerJoin, onPlayerLeave, sendPlayerState, saveData, loadData, isCreator, submitScore, reportDeath };
+  window.Boxity = { init, getPlayer, onPlayerJoin, onPlayerLeave, sendPlayerState, getRoomPlayers, saveData, loadData, isCreator, submitScore, reportDeath };
 }
