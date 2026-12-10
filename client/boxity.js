@@ -16,6 +16,12 @@ const leaveListeners = new Set();
 const chatLog = [];
 const roomPlayers = new Map();
 let localState = {};
+let sdkInited = false;
+let platformEnv = null;
+let menuListener = null;
+let settingsListener = null;
+const resetListeners = new Set();
+const emoteListeners = new Set();
 
 function sdk() {
   return (typeof window !== 'undefined' && window.Legion && window.Legion.SDK) || null;
@@ -74,9 +80,17 @@ function syncRoomPlayers(S) {
 export async function init() {
   const S = sdk();
   if (S) {
+    if (!sdkInited) {
+      try {
+        await S.init?.({ gameSlug: GAME_SLUG });
+        sdkInited = true;
+      } catch {}
+    }
     try {
-      await S.init?.({ gameSlug: GAME_SLUG });
-    } catch {}
+      platformEnv = S.env ?? (typeof S.getEnv === 'function' ? await S.getEnv() : null) ?? null;
+    } catch {
+      platformEnv = S.env ?? null;
+    }
     try {
       await S.game?.loadingStart?.();
     } catch {}
@@ -121,6 +135,9 @@ export async function init() {
         chatLog.push({ ...(typeof message === 'object' ? message : { text: String(message) }), at: Date.now() });
       });
       S.chat?.attachBubble?.(player.id);
+    } catch {}
+    try {
+      player.env = platformEnv;
     } catch {}
     roomPlayers.set(player.id, {
       id: player.id,
@@ -271,6 +288,188 @@ export function reportDeath(context = {}) {
   return true;
 }
 
+export function gameplayStart() {
+  try {
+    sdk()?.game?.gameplayStart?.();
+  } catch {}
+}
+
+export function gameplayStop() {
+  try {
+    sdk()?.game?.gameplayStop?.();
+  } catch {}
+}
+
+export function getPlatformEnv() {
+  return platformEnv;
+}
+
+export function openMenu() {
+  const S = sdk();
+  const open = pickMethod(S?.ui, ['openMenu']) ?? pickMethod(S, ['openMenu']);
+  if (open) {
+    try {
+      open();
+      notifyMenu(true);
+      return true;
+    } catch {}
+  }
+  return false;
+}
+
+function notifyMenu(open) {
+  try {
+    menuListener?.({ open });
+  } catch {}
+}
+
+export function onMenu(callback) {
+  menuListener = callback;
+  const S = sdk();
+  const uiApi = S?.ui ?? S;
+  const toggle = pickMethod(uiApi, ['onMenuToggle', 'onMenuChange', 'onMenu']);
+  if (toggle) {
+    try {
+      toggle((state) => callback?.(typeof state === 'object' ? state : { open: Boolean(state) }));
+    } catch {}
+  }
+  const close = pickMethod(uiApi, ['onMenuClose']);
+  if (close) {
+    try {
+      close(() => callback?.({ open: false }));
+    } catch {}
+  }
+  return () => {
+    menuListener = null;
+  };
+}
+
+export function onReset(callback) {
+  resetListeners.add(callback);
+  const S = sdk();
+  const characterApi = S?.character ?? S?.ui ?? S;
+  const reset = pickMethod(characterApi, ['onReset', 'onCharacterReset', 'onResetCharacter']);
+  if (reset) {
+    try {
+      reset(() => notifyReset());
+    } catch {}
+  }
+  return () => resetListeners.delete(callback);
+}
+
+function notifyReset() {
+  for (const listener of [...resetListeners]) {
+    try {
+      listener();
+    } catch {}
+  }
+}
+
+export function onEmote(callback) {
+  emoteListeners.add(callback);
+  const S = sdk();
+  const emoteApi = S?.emotes ?? S?.character ?? S;
+  const emote = pickMethod(emoteApi, ['onEmote', 'onEmoteTriggered', 'onEmoteSelect']);
+  if (emote) {
+    try {
+      emote((data) => {
+        for (const listener of [...emoteListeners]) {
+          try {
+            listener(data);
+          } catch {}
+        }
+      });
+    } catch {}
+  }
+  return () => emoteListeners.delete(callback);
+}
+
+export function dressOutfit(key) {
+  const dress = pickMethod(sdk()?.character, ['dress']);
+  if (dress && key) {
+    try {
+      Promise.resolve(dress(key)).catch(() => {});
+    } catch {}
+  }
+  return key ?? player.outfit;
+}
+
+export function getSettings() {
+  const settings = sdk()?.settings;
+  if (!settings) return {};
+  if (typeof settings.get === 'function') {
+    try {
+      return settings.get() ?? {};
+    } catch {
+      return {};
+    }
+  }
+  return typeof settings === 'object' ? settings : {};
+}
+
+export function onSettings(callback) {
+  settingsListener = callback;
+  const S = sdk();
+  const settingsApi = S?.settings ?? S;
+  const change = pickMethod(settingsApi, ['onChange', 'onUpdate', 'onSettingsChange', 'subscribe']);
+  if (change) {
+    try {
+      change((value) => callback?.(value ?? getSettings()));
+    } catch {}
+  }
+  try {
+    callback?.(getSettings());
+  } catch {}
+  return () => {
+    settingsListener = null;
+  };
+}
+
+export function reportStats(stats = {}) {
+  const S = sdk();
+  const statApi = S?.stats;
+  for (const [name, value] of Object.entries(stats)) {
+    if (value === undefined || value === null) continue;
+    const setter = statApi ? pickMethod(statApi, ['report', 'increment', 'set', 'track']) : null;
+    if (setter) {
+      try {
+        Promise.resolve(setter(name, value)).catch(() => {});
+      } catch {}
+    }
+  }
+  const board = S?.leaderboard;
+  const submit = board ? pickMethod(board, ['submit', 'report', 'setScore', 'update', 'post']) : null;
+  if (submit) {
+    try {
+      Promise.resolve(submit(stats)).catch(() => {});
+    } catch {}
+  }
+  return stats;
+}
+
 if (typeof window !== 'undefined') {
-  window.Boxity = { init, getPlayer, onPlayerJoin, onPlayerLeave, sendPlayerState, getRoomPlayers, saveData, loadData, isCreator, submitScore, reportDeath };
+  window.Boxity = {
+    init,
+    getPlayer,
+    onPlayerJoin,
+    onPlayerLeave,
+    sendPlayerState,
+    getRoomPlayers,
+    saveData,
+    loadData,
+    isCreator,
+    submitScore,
+    reportDeath,
+    gameplayStart,
+    gameplayStop,
+    getPlatformEnv,
+    openMenu,
+    onMenu,
+    onReset,
+    onEmote,
+    dressOutfit,
+    getSettings,
+    onSettings,
+    reportStats,
+  };
 }

@@ -1,6 +1,17 @@
 let ctx = null;
 let muted = false;
 let noiseBuffer = null;
+let master = null;
+let masterVolume = 1;
+
+function output(ctxRef) {
+  if (!master || master.context !== ctxRef) {
+    master = ctxRef.createGain();
+    master.gain.value = muted ? 0 : masterVolume;
+    master.connect(ctxRef.destination);
+  }
+  return master;
+}
 
 function audio() {
   if (typeof window === 'undefined') return null;
@@ -37,7 +48,7 @@ function burst({ duration = 0.15, volume = 0.3, type = 'lowpass', freq = 1200, f
   const gain = ctxRef.createGain();
   gain.gain.setValueAtTime(volume, t0);
   gain.gain.exponentialRampToValueAtTime(0.0008, t0 + duration);
-  src.connect(filter).connect(gain).connect(ctxRef.destination);
+  src.connect(filter).connect(gain).connect(output(ctxRef));
   src.start(t0);
   src.stop(t0 + duration + 0.02);
 }
@@ -53,7 +64,7 @@ function tone({ type = 'sine', freq = 440, freqEnd = null, duration = 0.12, volu
   const gain = ctxRef.createGain();
   gain.gain.setValueAtTime(volume, t0);
   gain.gain.exponentialRampToValueAtTime(0.0008, t0 + duration);
-  osc.connect(gain).connect(ctxRef.destination);
+  osc.connect(gain).connect(output(ctxRef));
   osc.start(t0);
   osc.stop(t0 + duration + 0.02);
 }
@@ -61,7 +72,15 @@ function tone({ type = 'sine', freq = 440, freqEnd = null, duration = 0.12, volu
 export function toggleMuted() {
   muted = !muted;
   if (!muted) audio();
+  if (master && ctx) master.gain.value = muted ? 0 : masterVolume;
   return muted;
+}
+
+export function setMasterVolume(volume) {
+  const value = Number(volume);
+  masterVolume = Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 1;
+  if (master && ctx) master.gain.value = muted ? 0 : masterVolume;
+  return masterVolume;
 }
 
 export function playShot(weaponId) {

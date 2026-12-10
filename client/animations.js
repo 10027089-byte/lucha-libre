@@ -420,6 +420,15 @@ export function createFirstPersonRig(camera, palette = null) {
         this.rightArm.rotation.x = -0.5 * lift;
         this.leftArm.rotation.x = -0.55 * lift;
         this.leftArm.rotation.z = 0.3 * lift;
+      } else if (this.action === 'emote') {
+        const wave = Math.sin(elapsed * 13);
+        const settle = 1 - smooth(1.55, 1.8, elapsed);
+        this.rightArm.position.y += 0.16 * settle;
+        this.rightArm.position.z += 0.06 * settle;
+        this.rightArm.rotation.z = (-1.15 + wave * 0.5) * settle;
+        this.leftArm.rotation.z = 0.4 * settle;
+        if (this.weapon) this.weapon.rotation.x += 0.55 * settle;
+        if (elapsed > 1.8) this.action = 'idle';
       } else if (this.action !== 'idle') {
         this.action = 'idle';
       }

@@ -17,11 +17,12 @@ export function createVision({ camera, playerRoot, head, canvas }) {
   let lookVY = 0;
   let swayX = 0;
   let swayY = 0;
+  let sensitivity = 1;
 
   const onMouseMove = (event) => {
     if (!pointerLocked) return;
-    yaw -= event.movementX * 0.0022;
-    pitch = THREE.MathUtils.clamp(pitch - event.movementY * 0.002, -1.35, 1.35);
+    yaw -= event.movementX * 0.0022 * sensitivity;
+    pitch = THREE.MathUtils.clamp(pitch - event.movementY * 0.002 * sensitivity, -1.35, 1.35);
     lookVX += event.movementX;
     lookVY += event.movementY;
     camera.rotation.set(pitch, yaw, 0, 'YXZ');
@@ -48,12 +49,14 @@ export function createVision({ camera, playerRoot, head, canvas }) {
       camera.rotation.set(pitch, yaw, 0, 'YXZ');
     },
     lookBy(dx, dy) {
-      yaw -= dx * 0.004;
-      pitch = THREE.MathUtils.clamp(pitch - dy * 0.004, -1.35, 1.35);
+      yaw -= dx * 0.004 * sensitivity;
+      pitch = THREE.MathUtils.clamp(pitch - dy * 0.004 * sensitivity, -1.35, 1.35);
       lookVX += dx * 2.5;
       lookVY += dy * 2.5;
       camera.rotation.set(pitch, yaw, 0, 'YXZ');
     },
+    get sensitivity() { return sensitivity; },
+    set sensitivity(value) { sensitivity = Math.min(3, Math.max(0.2, Number(value) || 1)); },
     setAim(active) {
       aimTarget = active ? 1 : 0;
     },

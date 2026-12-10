@@ -1592,6 +1592,7 @@ function defeatOpponent(opponent, now) {
   profile.kills += 1;
   profile.money += 100;
   Boxity.submitScore(profile.kills);
+  Boxity.reportStats({ kills: profile.kills, money: profile.money });
   persist();
 }
 
@@ -2203,6 +2204,14 @@ function setAction(name, active) {
     if (active) touchKeys.add('parachute');
     else touchKeys.delete('parachute');
   }
+  if (name === 'slide') {
+    if (active) touchKeys.add('slide');
+    else touchKeys.delete('slide');
+  }
+  if (name === 'dash') {
+    if (active) touchKeys.add('dash');
+    else touchKeys.delete('dash');
+  }
   if (name === 'slot' && active) selectSlot(SLOTS[(SLOTS.indexOf(profile.slot) + 1) % SLOTS.length]);
   if (name === 'ability' && active) activateAbility();
 }
@@ -2222,7 +2231,12 @@ document.addEventListener('keydown', (event) => {
   if (event.code === 'KeyR') reload();
   if (event.code === 'KeyQ' && !event.repeat && !openShopKind) setAction('attack', true);
   if (event.code === 'KeyF' && !event.repeat) activateAbility();
-  if (event.code === 'Escape') closeShop();
+  if (event.code === 'Escape') {
+    if (openShopKind) closeShop();
+    else if (Boxity.openMenu()) {
+      if (document.pointerLockElement) document.exitPointerLock();
+    }
+  }
   if (SLOT_KEYS[event.code]) selectSlot(SLOT_KEYS[event.code]);
   if (event.code === 'Space' && !event.repeat) setAction('jump', true);
 });
@@ -2241,12 +2255,37 @@ window.addEventListener('mouseup', (event) => {
   if (event.button === 2) setAction('aim', false);
 });
 
-for (const button of document.querySelectorAll('[data-move]')) {
-  const direction = button.dataset.move;
-  button.addEventListener('pointerdown', (event) => { event.preventDefault(); touchKeys.add(direction); });
-  for (const eventName of ['pointerup', 'pointercancel', 'pointerleave']) {
-    button.addEventListener(eventName, () => touchKeys.delete(direction));
-  }
+const movePad = document.querySelector('#move-pad');
+const joyKnob = document.querySelector('#joy-knob');
+let joyPointer = null;
+function setTouchKey(name, active) { if (active) touchKeys.add(name); else touchKeys.delete(name); }
+function joyUpdate(event) {
+  const rect = movePad.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  const dx = event.clientX - cx;
+  const dy = event.clientY - cy;
+  const max = rect.width / 2;
+  const dist = Math.hypot(dx, dy);
+  const clamped = Math.min(dist, max);
+  const nx = dist > 0 ? dx / dist : 0;
+  const ny = dist > 0 ? dy / dist : 0;
+  joyKnob.style.transform = `translate(${nx * clamped * 0.6}px, ${ny * clamped * 0.6}px)`;
+  const dead = max * 0.22;
+  setTouchKey('forward', ny < -dead);
+  setTouchKey('back', ny > dead);
+  setTouchKey('left', nx < -dead);
+  setTouchKey('right', nx > dead);
+}
+movePad.addEventListener('pointerdown', (event) => { event.preventDefault(); joyPointer = event.pointerId; movePad.setPointerCapture(joyPointer); joyUpdate(event); });
+movePad.addEventListener('pointermove', (event) => { if (joyPointer === event.pointerId) joyUpdate(event); });
+for (const eventName of ['pointerup', 'pointercancel']) {
+  movePad.addEventListener(eventName, (event) => {
+    if (joyPointer !== event.pointerId) return;
+    joyPointer = null;
+    joyKnob.style.transform = 'translate(0, 0)';
+    for (const key of ['forward', 'back', 'left', 'right']) touchKeys.delete(key);
+  });
 }
 for (const button of document.querySelectorAll('[data-action]')) {
   const action = button.dataset.action;
@@ -2298,6 +2337,7 @@ ui.rebirth.addEventListener('click', () => {
   profile.rebirths += 1;
   profile.maxHealth += 25;
   profile.health = profile.maxHealth;
+  Boxity.reportStats({ wins: profile.rebirths, money: profile.money });
   persist();
   refreshHud();
   showToast('¡Renacimiento! Daño permanente +20% y salud máxima +25.');
@@ -2313,6 +2353,45 @@ Boxity.onPlayerLeave(() => {
   refreshHud();
 });
 
+Boxity.onMenu(({ open }) => {
+  if (open) {
+    if (document.pointerLockElement) document.exitPointerLock();
+    Boxity.gameplayStop();
+  } else {
+    Boxity.gameplayStart();
+    if (!('ontouchstart' in window) && document.pointerLockElement !== canvas) {
+      try {
+        const lockRequest = canvas.requestPointerLock();
+        lockRequest?.catch?.(() => {});
+      } catch {}
+    }
+  }
+});
+Boxity.onReset(() => {
+  respawn();
+  showToast('🔄 Personaje reiniciado: de vuelta al Lobby.');
+});
+Boxity.onEmote(() => {
+  vision.rig.play('emote', performance.now());
+});
+
+function applySettings(settings = {}) {
+  if (settings.volume !== undefined) sounds.setMasterVolume(settings.volume);
+  const quality = String(settings.quality ?? '').toLowerCase();
+  if (quality === 'low') {
+    renderer.setPixelRatio(1);
+    renderer.shadowMap.enabled = false;
+  } else if (quality === 'medium') {
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    renderer.shadowMap.enabled = true;
+  } else if (quality === 'high') {
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+  }
+  if (settings.sensitivity !== undefined) vision.sensitivity = Number(settings.sensitivity) || 1;
+}
+Boxity.onSettings(applySettings);
+
 const trailer = createTrailer({
   scene,
   camera,
@@ -2322,9 +2401,13 @@ const trailer = createTrailer({
   rig: vision.rig.rig,
   onDone: () => {
     vision.yaw = 0;
+    Boxity.gameplayStart();
   },
 });
-if (trailer.shouldPlay()) trailer.start();
+if (trailer.shouldPlay()) {
+  Boxity.gameplayStop();
+  trailer.start();
+}
 
 function resize() {
   const width = window.innerWidth;
@@ -2415,7 +2498,7 @@ function animate() {
   const yaw = vision.yaw;
   const moveX = (-Math.sin(yaw) * forward + Math.cos(yaw) * sideways) / length;
   const moveZ = (-Math.cos(yaw) * forward - Math.sin(yaw) * sideways) / length;
-  if (keys.has('KeyC') && trySlide(mov, now, { grounded, sprinting })) {
+  if ((keys.has('KeyC') || touchKeys.has('slide')) && trySlide(mov, now, { grounded, sprinting })) {
     mov.slideDir = moveX || moveZ ? { x: moveX, z: moveZ } : { x: -Math.sin(yaw), z: -Math.cos(yaw) };
     sounds.playSlide();
   }
@@ -2427,7 +2510,7 @@ function animate() {
     localRoot.position.x += moveX * speed * dt;
     localRoot.position.z += moveZ * speed * dt;
   }
-  if (keys.has('KeyV') && tryDash(mov, now)) {
+  if ((keys.has('KeyV') || touchKeys.has('dash')) && tryDash(mov, now)) {
     const dashLength = Math.hypot(forward, sideways) || 1;
     mov.dashDir = forward || sideways
       ? { x: (-Math.sin(yaw) * forward + Math.cos(yaw) * sideways) / dashLength, z: (-Math.cos(yaw) * forward - Math.sin(yaw) * sideways) / dashLength }
