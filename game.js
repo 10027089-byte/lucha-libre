@@ -148,6 +148,13 @@ const jumpRing = new THREE.Mesh(
 jumpRing.position.set(2, 66.9, -24);
 skyGroup.add(jumpRing);
 
+// Barandales sólidos alrededor del Lobby en el Cielo.
+for (const [rx, rz, rw, rd] of [[0, -32.4, 65.2, 0.24], [0, 32.4, 65.2, 0.24], [-32.4, 0, 0.24, 65.2], [32.4, 0, 0.24, 65.2]]) {
+  box(skyGroup, [rw, 0.22, rd], 0xd7e9f5, [rx, 66.05, rz]);
+  box(skyGroup, [rw, 0.18, rd], 0xbfd9ea, [rx, 65.55, rz]);
+  box(skyGroup, [rw, 0.85, rd], 0xf2f8fc, [rx, 65.85, rz]);
+}
+
 const sharedMats = new Map();
 function sharedMat(color, options = {}) {
   const key = `${color}|${options.transparent ? 1 : 0}|${options.opacity ?? 1}|${options.roughness ?? 0.82}|${options.metalness ?? 0.15}`;
@@ -220,9 +227,9 @@ for (const [px, pz] of postPositions) {
   part(ring, [0.1, 0.1, 0.26], 0xd7dde3, [px, 1.66, pz + 0.26]);
   part(ring, [0.26, 0.1, 0.1], 0xd7dde3, [px + 0.26, 1.66, pz]);
 }
-part(ring, [0.1, 2.6, 0.1], 0x6f7379, [6.3, 1.86, 5.2]);
-part(ring, [0.1, 2.6, 0.1], 0x6f7379, [7.3, 1.86, 5.2]);
-for (let s = 0; s < 4; s += 1) part(ring, [0.9, 0.06, 0.1], 0x9aa1a8, [6.8, 0.7 + s * 0.55, 5.2]);
+part(ring, [0.1, 1.0, 0.1], 0x6f7379, [6.3, 0.5, 6.26]);
+part(ring, [0.1, 1.0, 0.1], 0x6f7379, [7.3, 0.5, 6.26]);
+for (let s = 0; s < 4; s += 1) part(ring, [0.9, 0.06, 0.12], 0x9aa1a8, [6.8, 0.15 + s * 0.15, 6.5 - s * 0.16]);
 part(ring, [0.14, 1.1, 0.14], 0x3c4048, [-5.2, 3.7, -5.2]);
 part(ring, [0.5, 0.34, 0.5], 0xffd24b, [-5.2, 4.4, -5.2]);
 part(ring, [0.2, 0.1, 0.2], 0x2e3338, [-5.2, 4.62, -5.2]);
@@ -382,11 +389,11 @@ for (let i = 0; i < 12; i += 1) {
   part(house, [0.16, 0.16, 0.5], 0x7d4a3a, [width * 0.24, roofHeight + 0.72, -depth * 0.18 - 0.4]);
 
   const stairLength = 4;
-  const stairStart = depth / 2 + 0.4;
+  const stairStart = depth / 2 + 0.05;
   for (let step = 0; step < 5; step += 1) {
-    const stepHeight = roofHeight * (step + 1) / 5;
+    const stepHeight = roofHeight * (5 - step) / 5;
     const stepZ = stairStart + (step + 0.5) * stairLength / 5;
-    part(house, [2.1, stepHeight, stairLength / 5 + 0.04], 0xb68b60, [0, stepHeight / 2, stepZ], { castShadow: step === 4 });
+    part(house, [2.1, stepHeight, stairLength / 5 + 0.04], 0xb68b60, [0, stepHeight / 2, stepZ], { castShadow: step === 0 });
   }
   for (const side of [-1, 1]) {
     part(house, [0.08, 0.08, stairLength], 0x5c342c, [side * 1.0, roofHeight * 0.5 + 0.45, stairStart + stairLength / 2]);
@@ -424,20 +431,109 @@ function floorAt(x, z) {
     const dz = z - house.z;
     const cos = Math.cos(house.angle);
     const sin = Math.sin(house.angle);
-    const localX = dx * cos - dz * sin;
-    const localZ = dx * sin + dz * cos;
+    const localX = dx * cos + dz * sin;
+    const localZ = -dx * sin + dz * cos;
     if (Math.abs(localX) <= house.width / 2 && Math.abs(localZ) <= house.depth / 2) {
       height = Math.max(height, house.roofHeight);
     }
-    const stairStart = house.depth / 2 + 0.25;
+    const stairStart = house.depth / 2 + 0.05;
     const stairEnd = stairStart + house.stairLength;
     if (Math.abs(localX) < 1.15 && localZ >= stairStart && localZ <= stairEnd) {
       const progress = (localZ - stairStart) / house.stairLength;
-      height = Math.max(height, house.roofHeight * progress);
+      height = Math.max(height, house.roofHeight * (1 - progress));
     }
   }
-  if (Math.abs(x) < 5.3 && z < -20 && z > -30) height = Math.max(height, 0.49);
+  if (Math.abs(x) < 5.8 && z <= -19.2 && z >= -30.8) height = Math.max(height, 0.6);
+  if (Math.abs(x) > 6.2 && Math.abs(x) < 7.4 && z < -17.6 && z >= -19.2) {
+    height = Math.max(height, 0.6 * Math.min(1, (-17.6 - z) / 1.6));
+  }
   return height;
+}
+
+const PLAYER_RADIUS = 0.45;
+const boxColliders = [];
+const cylColliders = [];
+for (const stall of SKY_SHOPS) {
+  boxColliders.push({ minX: stall.x - 1.7, maxX: stall.x + 1.7, minZ: stall.z - 0.55, maxZ: stall.z + 0.55, bottom: 65, top: 66.65 });
+}
+boxColliders.push({ minX: -1.7, maxX: 1.7, minZ: 10.3, maxZ: 13.7, bottom: 0, top: 0.9 });
+for (const benchX of [-4.6, 4.6]) {
+  boxColliders.push({ minX: benchX - 0.95, maxX: benchX + 0.95, minZ: 11.55, maxZ: 12.45, bottom: 0, top: 1.0 });
+}
+for (const [tx, tz] of [[-10, 16], [10, 19], [-14, -2]]) cylColliders.push({ x: tx, z: tz, r: 0.45, bottom: 0, top: 6 });
+for (const [lx, lz] of [[-8, 8], [8, 8], [-8, -8], [8, -8]]) cylColliders.push({ x: lx, z: lz, r: 0.3, bottom: 0, top: 3.7 });
+for (const [px, pz] of postPositions) cylColliders.push({ x: px, z: pz - 25, r: 0.42, bottom: 0, top: 3.3 });
+for (const tx of [-8.6, 8.6]) cylColliders.push({ x: tx, z: -19.8, r: 0.32, bottom: 0, top: 4.7 });
+cylColliders.push({ x: -9, z: 0, r: 0.6, bottom: 65, top: 67.2 });
+
+function resolveCollisions(pos) {
+  const headY = pos.y + 1.7;
+  for (const collider of boxColliders) {
+    if (pos.y >= collider.top - 0.55 || headY <= collider.bottom) continue;
+    const closestX = Math.max(collider.minX, Math.min(pos.x, collider.maxX));
+    const closestZ = Math.max(collider.minZ, Math.min(pos.z, collider.maxZ));
+    const dx = pos.x - closestX;
+    const dz = pos.z - closestZ;
+    const distSq = dx * dx + dz * dz;
+    if (distSq >= PLAYER_RADIUS * PLAYER_RADIUS) continue;
+    if (distSq > 1e-6) {
+      const dist = Math.sqrt(distSq);
+      pos.x = closestX + dx / dist * PLAYER_RADIUS;
+      pos.z = closestZ + dz / dist * PLAYER_RADIUS;
+    } else {
+      const pushLeft = pos.x - collider.minX;
+      const pushRight = collider.maxX - pos.x;
+      const pushDown = pos.z - collider.minZ;
+      const pushUp = collider.maxZ - pos.z;
+      const minPush = Math.min(pushLeft, pushRight, pushDown, pushUp);
+      if (minPush === pushLeft) pos.x = collider.minX - PLAYER_RADIUS;
+      else if (minPush === pushRight) pos.x = collider.maxX + PLAYER_RADIUS;
+      else if (minPush === pushDown) pos.z = collider.minZ - PLAYER_RADIUS;
+      else pos.z = collider.maxZ + PLAYER_RADIUS;
+    }
+  }
+  for (const collider of cylColliders) {
+    if (pos.y >= collider.top - 0.55 || headY <= collider.bottom) continue;
+    const dx = pos.x - collider.x;
+    const dz = pos.z - collider.z;
+    const distSq = dx * dx + dz * dz;
+    const minDist = collider.r + PLAYER_RADIUS;
+    if (distSq >= minDist * minDist || distSq <= 1e-6) continue;
+    const dist = Math.sqrt(distSq);
+    pos.x = collider.x + dx / dist * minDist;
+    pos.z = collider.z + dz / dist * minDist;
+  }
+  for (const house of houses) {
+    if (pos.y >= house.roofHeight - 0.55) continue;
+    const dx = pos.x - house.x;
+    const dz = pos.z - house.z;
+    const cos = Math.cos(house.angle);
+    const sin = Math.sin(house.angle);
+    const lx = dx * cos + dz * sin;
+    const lz = -dx * sin + dz * cos;
+    const hw = house.width / 2;
+    const hd = house.depth / 2;
+    const closestX = Math.max(-hw, Math.min(lx, hw));
+    const closestZ = Math.max(-hd, Math.min(lz, hd));
+    const ddx = lx - closestX;
+    const ddz = lz - closestZ;
+    const distSq = ddx * ddx + ddz * ddz;
+    if (distSq >= PLAYER_RADIUS * PLAYER_RADIUS) continue;
+    let nlx = lx;
+    let nlz = lz;
+    if (distSq > 1e-6) {
+      const dist = Math.sqrt(distSq);
+      nlx = closestX + ddx / dist * PLAYER_RADIUS;
+      nlz = closestZ + ddz / dist * PLAYER_RADIUS;
+    } else {
+      const penX = hw + PLAYER_RADIUS - Math.abs(lx);
+      const penZ = hd + PLAYER_RADIUS - Math.abs(lz);
+      if (penX < penZ) nlx = (lx < 0 ? -1 : 1) * (hw + PLAYER_RADIUS);
+      else nlz = (lz < 0 ? -1 : 1) * (hd + PLAYER_RADIUS);
+    }
+    pos.x = house.x + nlx * cos - nlz * sin;
+    pos.z = house.z + nlx * sin + nlz * cos;
+  }
 }
 
 function createAvatar(color = 0x3574c5) {
@@ -884,6 +980,7 @@ function selectSlot(slotId) {
       profile.utilityId = next;
       persist();
       updateHeldMesh();
+      vision.rig.play('equip', performance.now());
       refreshHud();
       showToast(`Ítem: ${ITEM_BY_ID[next].name}`);
     }
@@ -892,19 +989,20 @@ function selectSlot(slotId) {
   profile.slot = slotId;
   persist();
   updateHeldMesh();
+  vision.rig.play('equip', performance.now());
   refreshHud();
 }
 
 function updateHeldMesh() {
   const gun = currentGun();
   if (gun) {
-    vision.rig.setWeapon(gun.createMesh());
+    vision.rig.setWeapon(gun.createMesh(), 'gun');
   } else if (profile.slot === 'melee') {
-    vision.rig.setWeapon(profile.weaponId === 'fists' ? null : WEAPON_BY_ID[profile.weaponId].createMesh());
+    vision.rig.setWeapon(profile.weaponId === 'fists' ? null : WEAPON_BY_ID[profile.weaponId].createMesh(), 'melee');
   } else if (profile.slot === 'heal') {
-    vision.rig.setWeapon(ITEM_BY_ID[profile.utilityId].createMesh());
+    vision.rig.setWeapon(ITEM_BY_ID[profile.utilityId].createMesh(), 'item');
   } else {
-    vision.rig.setWeapon(ITEM_BY_ID.bomb.createMesh());
+    vision.rig.setWeapon(ITEM_BY_ID.bomb.createMesh(), 'item');
   }
 }
 
@@ -1094,7 +1192,7 @@ function shoot(gun) {
   nextShotAt = now + gun.fireRate;
   ammo.mag -= 1;
   if (ammo.mag <= 0 && ammo.reserve > 0) reload();
-  vision.rig.play('attack', now);
+  vision.rig.play('shoot', now);
   const origin = camera.getWorldPosition(new THREE.Vector3());
   const baseDirection = camera.getWorldDirection(new THREE.Vector3());
   const flashMesh = vision.rig.weapon?.userData.flash;
@@ -1812,7 +1910,10 @@ function animate() {
   const movingRight = keys.has('KeyD') || keys.has('ArrowRight') || touchKeys.has('right');
   const forward = Number(movingForward) - Number(movingBack);
   const sideways = Number(movingRight) - Number(movingLeft);
-  const speed = (keys.has('ShiftLeft') ? 8 : 5.5) * (now < energyUntil ? 1.35 : 1) * (abilityActive('godmode', now) ? 1.25 : 1);
+  const gunHeld = currentGun();
+  adsActive = (aimHeld || keys.has('KeyE')) && Boolean(gunHeld) && zone === 'town' && !openShopKind;
+  const sprinting = (keys.has('ShiftLeft') || keys.has('ShiftRight')) && (forward !== 0 || sideways !== 0) && !adsActive;
+  const speed = 5.5 * (sprinting ? 1.45 : 1) * (now < energyUntil ? 1.35 : 1) * (abilityActive('godmode', now) ? 1.25 : 1);
   const length = Math.hypot(forward, sideways) || 1;
   const yaw = vision.yaw;
   localRoot.position.x += (-Math.sin(yaw) * forward + Math.cos(yaw) * sideways) / length * speed * dt;
@@ -1820,6 +1921,7 @@ function animate() {
   if (zone === 'town') {
     localRoot.position.x = THREE.MathUtils.clamp(localRoot.position.x, -90, 90);
     localRoot.position.z = THREE.MathUtils.clamp(localRoot.position.z, -90, 90);
+    resolveCollisions(localRoot.position);
     const ground = floorAt(localRoot.position.x, localRoot.position.z);
     const wantsParachute = keys.has('KeyE') || touchKeys.has('parachute');
     parachuteActive = wantsParachute && !grounded && verticalVelocity < 0 && localRoot.position.y > ground + 2.2;
@@ -1854,6 +1956,7 @@ function animate() {
   } else {
     localRoot.position.x = THREE.MathUtils.clamp(localRoot.position.x, -32, 32);
     localRoot.position.z = THREE.MathUtils.clamp(localRoot.position.z, -32, 32);
+    resolveCollisions(localRoot.position);
     const ground = 65;
     if (localRoot.position.y > ground || verticalVelocity > 0) {
       verticalVelocity -= 18 * dt;
@@ -1871,6 +1974,13 @@ function animate() {
   if (zone === 'sky' && (fightOpen || practiceMode) && Math.hypot(localRoot.position.x - 9, localRoot.position.z + 3) < 2.3) ui.portal.textContent = 'Saltar al pueblo (E)';
   else ui.portal.textContent = 'Saltar al pueblo';
 
+  vision.setAim(adsActive);
+  vision.updateView(dt, sprinting);
+  vision.rig.ads += ((adsActive ? 1 : 0) - vision.rig.ads) * Math.min(1, dt * 10);
+  vision.rig.bob = sprinting ? 1 : 0;
+  const moveInput = Math.min(1, Math.hypot(forward, sideways));
+  const moveTarget = grounded && moveInput > 0 ? (sprinting ? 1.6 : 1) : 0;
+  vision.rig.move += (moveTarget - vision.rig.move) * Math.min(1, dt * 9);
   vision.rig.update(now);
   updateBots(dt, now);
   updateBombs(dt, now);
@@ -1886,6 +1996,7 @@ function animate() {
   if (attackHeld && autoGun?.auto) shoot(autoGun);
   if (reloading && now >= reloadDoneAt) {
     reloading = false;
+    vision.rig.play('idle', now);
     const gun = autoGun;
     if (gun?.type === 'gun') {
       const ammo = profile.ammo[gun.id];
