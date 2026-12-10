@@ -2119,7 +2119,7 @@ function animate() {
     resolveCollisions(localRoot.position);
     const ground = floorAt(localRoot.position.x, localRoot.position.z);
     const wantsParachute = keys.has('KeyE') || touchKeys.has('parachute');
-    parachuteActive = wantsParachute && !grounded && verticalVelocity < 0 && localRoot.position.y > ground + 2.2;
+    parachuteActive = wantsParachute && !grounded && verticalVelocity < 0 && localRoot.position.y > ground + 0.5;
     parachute.visible = parachuteActive;
     if (parachuteActive) parachute.rotation.z = Math.sin(now / 260) * 0.07;
     if (localRoot.position.y > ground || verticalVelocity > 0) {
@@ -2128,25 +2128,12 @@ function animate() {
       localRoot.position.y += verticalVelocity * dt;
       grounded = false;
       if (localRoot.position.y <= ground) {
-        const fallDistance = fallPeakY - ground;
         localRoot.position.y = ground;
         verticalVelocity = 0;
         grounded = true;
         parachute.visible = false;
         fallPeakY = ground;
-        if (parachuteActive) {
-          showToast('🪂 Aterrizaje suave y seguro: 0 de daño.');
-        } else if (fallDistance > 18 && !safeFall) {
-          profile.health = 0;
-          persist();
-          changeZone('sky');
-          showToast('💥 ¡Te rompiste las patas al caer sin paracaídas!');
-        } else if (fallDistance > 6 && !safeFall) {
-          const healthBefore = profile.health;
-          takeDamage(Math.round((fallDistance - 6) * 5));
-          const fallDmg = healthBefore - profile.health;
-          if (fallDmg > 0) showToast('⚠️ ¡Daño por caída! -' + fallDmg + ' HP');
-        }
+        if (parachuteActive) showToast('🪂 Aterrizaje suave y seguro: 0 de daño.');
         safeFall = false;
       }
     } else {
