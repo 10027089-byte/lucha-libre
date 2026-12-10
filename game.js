@@ -332,10 +332,10 @@ function addWindow(house, px, pz, rotY, shutters) {
   win.rotation.y = rotY;
   house.add(win);
 }
-for (let i = 0; i < 12; i += 1) {
-  const angle = i * Math.PI * 2 / 12;
-  const x = Math.cos(angle) * 32;
-  const z = Math.sin(angle) * 32;
+for (let i = 0; i < 16; i += 1) {
+  const angle = i * Math.PI * 2 / 16;
+  const x = Math.cos(angle) * 42;
+  const z = Math.sin(angle) * 42;
   const width = i % 3 === 0 ? 9 : 7;
   const depth = i % 3 === 0 ? 8 : 7;
   const height = 3.5 + (i % 3) * 0.25;
@@ -418,6 +418,8 @@ for (let i = 0; i < spawnableWeapons.length; i += 1) {
   townGroup.add(marker);
 }
 
+const propTops = [];
+
 function floorAt(x, z) {
   let height = 0;
   for (const house of houses) {
@@ -441,6 +443,9 @@ function floorAt(x, z) {
   if (Math.abs(x) > 6.2 && Math.abs(x) < 7.4 && z < -17.6 && z >= -19.2) {
     height = Math.max(height, 0.6 * Math.min(1, (-17.6 - z) / 1.6));
   }
+  for (const prop of propTops) {
+    if (Math.abs(x - prop.x) <= prop.hx && Math.abs(z - prop.z) <= prop.hz) height = Math.max(height, prop.h);
+  }
   return height;
 }
 
@@ -459,6 +464,98 @@ for (const [lx, lz] of [[-8, 8], [8, 8], [-8, -8], [8, -8]]) cylColliders.push({
 for (const [px, pz] of postPositions) cylColliders.push({ x: px, z: pz - 25, r: 0.42, bottom: 0, top: 3.3 });
 for (const tx of [-8.6, 8.6]) cylColliders.push({ x: tx, z: -19.8, r: 0.32, bottom: 0, top: 4.7 });
 cylColliders.push({ x: -7, z: 5, r: 0.6, bottom: 65, top: 67.2 });
+
+// Ampliación +20x20 del pueblo: calles de asfalto con rayas viales y aceras
+// conectando Ring, Parque y casas, límites sólidos y cobertura urbana.
+const ASPHALT = 0x3a3d42;
+function road(x, z, w, d) {
+  part(townGroup, [w, 0.06, d], ASPHALT, [x, 0.03, z]);
+}
+function sidewalk(x, z, w, d) {
+  part(townGroup, [w, 0.1, d], 0xb0b6bd, [x, 0.05, z]);
+}
+function dashX(x1, x2, z) {
+  for (let dx = x1; dx <= x2; dx += 3.4) part(townGroup, [1.7, 0.02, 0.2], 0xf2d24b, [dx, 0.07, z]);
+}
+function dashZ(z1, z2, x) {
+  for (let dz = z1; dz <= z2; dz += 3.4) part(townGroup, [0.2, 0.02, 1.7], 0xf2d24b, [x, 0.07, dz]);
+}
+road(19.9, -25, 28.2, 6);
+road(-19.9, -25, 28.2, 6);
+road(0, 24, 68, 6);
+road(-34, -0.5, 6, 55);
+road(34, -0.5, 6, 55);
+road(0, -14.6, 6, 9.6);
+dashX(7.4, 33, -25);
+dashX(-33, -7.4, -25);
+dashX(-32, 32, 24);
+dashZ(-26, 25, -34);
+dashZ(-26, 25, 34);
+dashZ(-18, -11.5, 0);
+sidewalk(19.9, -28.7, 28.2, 1.3);
+sidewalk(19.9, -21.3, 28.2, 1.3);
+sidewalk(-19.9, -28.7, 28.2, 1.3);
+sidewalk(-19.9, -21.3, 28.2, 1.3);
+sidewalk(0, 20.7, 68, 1.3);
+sidewalk(0, 27.3, 68, 1.3);
+sidewalk(-36.6, -0.5, 1.3, 55);
+sidewalk(-30.3, -0.5, 1.3, 55);
+sidewalk(36.6, -0.5, 1.3, 55);
+sidewalk(30.3, -0.5, 1.3, 55);
+sidewalk(-3.7, -14.6, 1.3, 9.6);
+sidewalk(3.7, -14.6, 1.3, 9.6);
+for (const [wx, wz, w, d] of [[0, -47.5, 97, 1], [0, 47.5, 97, 1], [-47.5, 0, 1, 97], [47.5, 0, 1, 97]]) {
+  part(townGroup, [w, 3, d], 0x8f8b84, [wx, 1.5, wz], { castShadow: true });
+  part(townGroup, [w + 0.2, 0.25, d + 0.2], 0x6e3b2e, [wx, 3.12, wz]);
+  boxColliders.push({ minX: wx - w / 2, maxX: wx + w / 2, minZ: wz - d / 2, maxZ: wz + d / 2, bottom: 0, top: 3 });
+}
+function coverWall(x, z, w, d, h, color) {
+  part(townGroup, [w, h, d], color, [x, h / 2, z], { castShadow: true });
+  part(townGroup, [w + 0.2, 0.14, d + 0.2], 0x6e3b2e, [x, h + 0.07, z]);
+  boxColliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, bottom: 0, top: h });
+  propTops.push({ x, z, hx: w / 2, hz: d / 2, h });
+}
+for (const [x, z, w, d, h, color] of [
+  [13, -25, 5, 0.7, 2.4, 0x9c5f4a],
+  [-13, -25, 5, 0.7, 2.4, 0x9c5f4a],
+  [22, -21.5, 6, 0.7, 1.35, 0xa8adb3],
+  [-22, -28.5, 6, 0.7, 1.35, 0xa8adb3],
+  [12, 21.5, 6, 0.7, 1.35, 0xa8adb3],
+  [-12, 26.5, 6, 0.7, 1.35, 0xa8adb3],
+  [30.9, -12, 0.7, 5, 2.4, 0x9c5f4a],
+  [-30.9, 10, 0.7, 5, 2.4, 0x9c5f4a],
+  [16, 8, 4, 0.7, 1.35, 0xa8adb3],
+  [-16, 8, 4, 0.7, 1.35, 0xa8adb3],
+]) coverWall(x, z, w, d, h, color);
+for (const [mx, mz] of [[8, -21.5], [-8, -28.5], [18, 26.5], [-18, 21.5], [31.5, 16], [-31.5, -16], [-2.9, -17]]) {
+  coverWall(mx, mz, 2.4, 0.55, 0.95, 0xc9ced4);
+}
+function parkedCar(x, z, color, alongZ = false) {
+  const car = new THREE.Group();
+  part(car, [4.2, 0.72, 1.8], color, [0, 0.66, 0], { castShadow: true });
+  part(car, [2.2, 0.6, 1.62], 0x9be2f3, [-0.1, 1.28, 0], glassMat);
+  part(car, [2.3, 0.5, 1.7], color, [-0.1, 1.66, 0], { castShadow: true });
+  for (const [wx2, wz2] of [[1.35, 0.82], [-1.35, 0.82], [1.35, -0.82], [-1.35, -0.82]]) {
+    const wheel = cyl(car, 0.33, 0.33, 0.24, 0x1d2126, [wx2, 0.33, wz2], { segments: 10 });
+    wheel.rotation.x = Math.PI / 2;
+  }
+  part(car, [0.1, 0.16, 0.42], 0xfff3c4, [2.12, 0.72, 0.55]);
+  part(car, [0.1, 0.16, 0.42], 0xfff3c4, [2.12, 0.72, -0.55]);
+  part(car, [0.1, 0.14, 0.42], 0xc23b3b, [-2.12, 0.72, 0.55]);
+  part(car, [0.1, 0.14, 0.42], 0xc23b3b, [-2.12, 0.72, -0.55]);
+  car.position.set(x, 0, z);
+  if (alongZ) car.rotation.y = Math.PI / 2;
+  townGroup.add(car);
+  const hx = alongZ ? 1.05 : 2.2;
+  const hz = alongZ ? 2.2 : 1.05;
+  boxColliders.push({ minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz, bottom: 0, top: 1.4 });
+  propTops.push({ x, z, hx, hz, h: 1.4 });
+}
+parkedCar(24, -26.9, 0xc23b3b);
+parkedCar(-24, -23.1, 0x2e6dd8);
+parkedCar(28, 25.8, 0xe9b23c);
+parkedCar(-28, 22.2, 0x4da35a);
+parkedCar(2.2, -12.4, 0x2e6dd8, true);
 
 function resolveCollisions(pos) {
   const headY = pos.y + 1.7;
