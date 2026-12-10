@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <meta name="theme-color" content="#111827" />
     <title>Lucha Libre: Cielo y Ciudad</title>
-    <script type="module" crossorigin src="/assets/index-DVQkrFmv.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-D64N_LM5.css">
+    <script type="module" crossorigin src="/assets/index-CmDWGXJ1.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-CSdaoEMl.css">
   </head>
   <body>
     <main id="game">
@@ -21,6 +21,8 @@
           <span>👊 Daño <b id="damage">8</b></span>
           <span>💵 <b id="money">$0</b></span>
           <span>⚔️ <b id="kills">0</b></span>
+          <span>🩹 <b id="medkits">1</b></span>
+          <span>💣 <b id="bombs">1</b></span>
           <span><button id="rebirth" class="small-button">🔄 Renacer</button> <b id="rebirths">0</b></span>
         </div>
         <div class="location">
@@ -34,14 +36,14 @@
         <div id="catalog"></div>
       </aside>
 
-      <div id="help">WASD moverse · Espacio saltar · E interactuar · Click izq. golpear · Click der. bloquear</div>
+      <div id="help">WASD moverse · Espacio saltar · E interactuar · Click izq. golpear · Click der. bloquear · 1 botiquín · 2 dinamita</div>
       <button id="dev-simulate" class="small-button dev-only" hidden>Simular 3 luchadores</button>
       <button id="training" class="action-button">Entrenar</button>
       <button id="portal" class="action-button" hidden>Saltar al pueblo</button>
 
       <div id="touch-controls" aria-label="Controles táctiles">
         <div id="move-pad"><button data-move="forward">▲</button><button data-move="left">◀</button><button data-move="back">▼</button><button data-move="right">▶</button></div>
-        <div id="fight-pad"><button data-action="block">🛡</button><button data-action="attack">👊</button><button data-action="jump">⬆</button></div>
+        <div id="fight-pad"><button data-supply="medkit">🩹</button><button data-supply="bomb">💣</button><button data-action="block">🛡</button><button data-action="attack">👊</button><button data-action="jump">⬆</button></div>
       </div>
       <div id="toast" role="status"></div>
     </main>

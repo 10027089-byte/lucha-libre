@@ -39,7 +39,8 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 #move-pad [data-move="left"] { grid-area: 2 / 1; }
 #move-pad [data-move="back"] { grid-area: 2 / 2; }
 #move-pad [data-move="right"] { grid-area: 2 / 3; }
-#fight-pad { grid-template-columns: repeat(3, 48px); }
+#fight-pad { grid-template-columns: repeat(3, 48px); justify-items: center; }
+#fight-pad [data-supply] { font-size: .95rem; background: #3c1f2ed9; }
 #touch-controls button { border: 1px solid #ffffff70; border-radius: 50%; background: #16263cd9; font-size: 1.15rem; }
 @media (pointer: coarse), (max-width: 720px) {
   #touch-controls { display: flex; }

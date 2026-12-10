@@ -15,11 +15,59 @@ function beltMesh(color, emblemColor) {
   return group;
 }
 
+function medkitMesh() {
+  const group = new THREE.Group();
+  const kit = new THREE.Mesh(
+    new THREE.BoxGeometry(0.3, 0.22, 0.14),
+    new THREE.MeshStandardMaterial({ color: 0xf2f4f7, roughness: 0.5 }),
+  );
+  group.add(kit);
+  const crossMaterial = new THREE.MeshStandardMaterial({ color: 0xe23b3b, roughness: 0.4 });
+  const vertical = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 0.02), crossMaterial);
+  vertical.position.z = 0.075;
+  group.add(vertical);
+  const horizontal = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.06, 0.02), crossMaterial);
+  horizontal.position.z = 0.075;
+  group.add(horizontal);
+  return group;
+}
+
+function bombMesh() {
+  const group = new THREE.Group();
+  const stick = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.075, 0.075, 0.42, 12),
+    new THREE.MeshStandardMaterial({ color: 0xc4372c, roughness: 0.55 }),
+  );
+  group.add(stick);
+  const cap = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.05, 0.05, 0.08, 10),
+    new THREE.MeshStandardMaterial({ color: 0x6d6f74, metalness: 0.6, roughness: 0.35 }),
+  );
+  cap.position.y = 0.24;
+  group.add(cap);
+  const fuse = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.016, 0.016, 0.16, 8),
+    new THREE.MeshStandardMaterial({ color: 0xd8c290, roughness: 0.9 }),
+  );
+  fuse.position.set(0.03, 0.34, 0);
+  fuse.rotation.z = -0.4;
+  group.add(fuse);
+  const band = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.082, 0.082, 0.06, 12),
+    new THREE.MeshStandardMaterial({ color: 0xe9d8bd, roughness: 0.6 }),
+  );
+  band.position.y = -0.05;
+  group.add(band);
+  return group;
+}
+
 export const ITEMS = [
   { id: 'rookie-belt', name: 'Cinturón de Novato', type: 'belt', damage: 1, reach: 0, cooldown: 0, price: 0, createMesh: () => beltMesh(0x343a40, 0xb8bec5) },
   { id: 'street-belt', name: 'Cinturón Callejero', type: 'belt', damage: 3, reach: 0.1, cooldown: -20, price: 250, createMesh: () => beltMesh(0x8c4a24, 0xf0bd45) },
   { id: 'cloud-belt', name: 'Cinturón del Cielo', type: 'belt', damage: 6, reach: 0.2, cooldown: -35, price: 600, createMesh: () => beltMesh(0x3157aa, 0x67e6ff) },
   { id: 'champion-belt', name: 'Cinturón de Campeón', type: 'belt', damage: 10, reach: 0.25, cooldown: -55, price: 1200, createMesh: () => beltMesh(0x71213f, 0xffd24b) },
+  { id: 'medkit', name: '🩹 Botiquín', type: 'tactic', price: 150, heal: 0.5, createMesh: medkitMesh },
+  { id: 'bomb', name: '💣 Bomba / Dinamita', type: 'tactic', price: 220, fuse: 3, blastRadius: 6, blastDamage: 65, createMesh: bombMesh },
 ];
 
 export const ITEM_BY_ID = Object.fromEntries(ITEMS.map((item) => [item.id, item]));
