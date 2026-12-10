@@ -148,26 +148,189 @@ const jumpRing = new THREE.Mesh(
 jumpRing.position.set(2, 66.9, -24);
 skyGroup.add(jumpRing);
 
+const sharedMats = new Map();
+function sharedMat(color, options = {}) {
+  const key = `${color}|${options.transparent ? 1 : 0}|${options.opacity ?? 1}|${options.roughness ?? 0.82}|${options.metalness ?? 0.15}`;
+  if (!sharedMats.has(key)) {
+    sharedMats.set(key, new THREE.MeshStandardMaterial({
+      color,
+      roughness: options.roughness ?? 0.82,
+      metalness: options.metalness ?? 0.15,
+      transparent: Boolean(options.transparent),
+      opacity: options.opacity ?? 1,
+    }));
+  }
+  return sharedMats.get(key);
+}
+function part(parent, size, color, position, options = {}) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), sharedMat(color, options));
+  mesh.position.set(...position);
+  mesh.castShadow = options.castShadow ?? false;
+  mesh.receiveShadow = options.receiveShadow ?? true;
+  parent.add(mesh);
+  return mesh;
+}
+function cyl(parent, radiusTop, radiusBottom, height, color, position, options = {}) {
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radiusTop, radiusBottom, height, options.segments ?? 10), sharedMat(color, options));
+  mesh.position.set(...position);
+  mesh.castShadow = options.castShadow ?? false;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+function sph(parent, radius, color, position, options = {}) {
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(radius, options.segments ?? 9, Math.max(6, (options.segments ?? 9) - 2)), sharedMat(color, options));
+  mesh.position.set(...position);
+  mesh.castShadow = options.castShadow ?? false;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
 // Colorful town center and street-fight ring.
 floor(townGroup, [200, 200], 0x69b862, 0);
 box(townGroup, [20, 0.14, 20], 0xe9d296, [0, 0.07, 0]);
 for (const [x, z] of [[-13, 0], [13, 0], [0, -13], [0, 13]]) {
   box(townGroup, [5, 0.1, 5], 0xd3c099, [x, 0.08, z]);
 }
+
+// Ring callejero: tarima, lona con logo, faldones, 4 postes metálicos,
+// protectores esquineros, tensores, 3 niveles de cuerdas, escalera metálica,
+// campanario y torres de reflectores.
 const ring = new THREE.Group();
-box(ring, [11, 0.35, 11], 0xb34b46, [0, 0.25, -25]);
-box(ring, [9.5, 0.12, 9.5], 0xe6d7bd, [0, 0.49, -25]);
-for (const x of [-5.2, 5.2]) for (const z of [-30.2, -19.8]) {
-  box(ring, [0.35, 2.6, 0.35], 0xc94343, [x, 1.75, z]);
+ring.position.set(0, 0, -25);
+part(ring, [11.6, 0.5, 11.6], 0x7a4a24, [0, 0.25, 0], { castShadow: true });
+part(ring, [11, 0.12, 11], 0xe6d7bd, [0, 0.56, 0], { castShadow: true });
+part(ring, [2.6, 0.03, 2.6], 0xc23b3b, [0, 0.63, 0]);
+part(ring, [1.5, 0.03, 1.5], 0x2e3338, [0, 0.64, 0]);
+for (const [fx, fz, fw, fd] of [[0, 5.42, 11, 0.36], [0, -5.42, 11, 0.36], [5.42, 0, 0.36, 11], [-5.42, 0, 0.36, 11]]) {
+  part(ring, [fw, 0.56, fd], 0xb34b46, [fx, 0.28, fz], { castShadow: true });
 }
-for (const y of [0.95, 1.55, 2.15]) {
-  for (const z of [-30.2, -19.8]) box(ring, [10.4, 0.07, 0.07], 0xe9d8bd, [0, y, z]);
-  for (const x of [-5.2, 5.2]) box(ring, [0.07, 0.07, 10.4], 0xe9d8bd, [x, y, -25]);
+const postPositions = [[-5.2, -5.2], [5.2, -5.2], [-5.2, 5.2], [5.2, 5.2]];
+for (const [px, pz] of postPositions) {
+  part(ring, [0.34, 2.6, 0.34], 0xc94343, [px, 1.86, pz], { castShadow: true });
+  part(ring, [0.46, 0.16, 0.46], 0x8f2f2f, [px, 3.2, pz]);
+  for (const py of [1.06, 1.66, 2.26]) part(ring, [0.42, 0.3, 0.42], 0x27418f, [px, py, pz]);
+}
+for (const py of [1.05, 1.65, 2.25]) {
+  for (const z of [-5.2, 5.2]) part(ring, [10.4, 0.075, 0.075], 0xe9d8bd, [0, py, z]);
+  for (const x of [-5.2, 5.2]) part(ring, [0.075, 0.075, 10.4], 0xe9d8bd, [x, py, 0]);
+}
+for (const [px, pz] of postPositions) {
+  part(ring, [0.1, 0.1, 0.26], 0xd7dde3, [px, 1.66, pz + 0.26]);
+  part(ring, [0.26, 0.1, 0.1], 0xd7dde3, [px + 0.26, 1.66, pz]);
+}
+part(ring, [0.1, 2.6, 0.1], 0x6f7379, [6.3, 1.86, 5.2]);
+part(ring, [0.1, 2.6, 0.1], 0x6f7379, [7.3, 1.86, 5.2]);
+for (let s = 0; s < 4; s += 1) part(ring, [0.9, 0.06, 0.1], 0x9aa1a8, [6.8, 0.7 + s * 0.55, 5.2]);
+part(ring, [0.14, 1.1, 0.14], 0x3c4048, [-5.2, 3.7, -5.2]);
+part(ring, [0.5, 0.34, 0.5], 0xffd24b, [-5.2, 4.4, -5.2]);
+part(ring, [0.2, 0.1, 0.2], 0x2e3338, [-5.2, 4.62, -5.2]);
+for (const tx of [-8.6, 8.6]) {
+  part(ring, [0.18, 4.6, 0.18], 0x4a4f57, [tx, 2.3, 5.2], { castShadow: true });
+  part(ring, [1.5, 0.09, 0.09], 0x4a4f57, [tx + (tx < 0 ? 0.7 : -0.7), 4.5, 5.2]);
+  part(ring, [0.56, 0.3, 0.42], 0x2b2f34, [tx + (tx < 0 ? 1.35 : -1.35), 4.4, 5.2]);
+  part(ring, [0.4, 0.2, 0.06], 0xfff3c4, [tx + (tx < 0 ? 1.35 : -1.35), 4.4, 5.44]);
 }
 townGroup.add(ring);
 
+// Parque: fuente escalonada con chorros, caminos adoquinados, setos y bancas
+// con patas de hierro y listones de madera.
+const park = new THREE.Group();
+park.position.set(0, 0, 12);
+part(park, [3.2, 0.35, 3.2], 0x9aa1a8, [0, 0.17, 0], { castShadow: true });
+cyl(park, 1.25, 1.35, 0.5, 0xb8bec5, [0, 0.55, 0], { segments: 14 });
+cyl(park, 1.1, 1.1, 0.12, 0x49b8e6, [0, 0.78, 0], { transparent: true, opacity: 0.7, roughness: 0.2, segments: 14 });
+cyl(park, 0.16, 0.2, 1.1, 0xb8bec5, [0, 1.2, 0], { segments: 10 });
+cyl(park, 0.62, 0.68, 0.22, 0xb8bec5, [0, 1.8, 0], { segments: 14 });
+cyl(park, 0.5, 0.5, 0.1, 0x49b8e6, [0, 1.94, 0], { transparent: true, opacity: 0.7, roughness: 0.2, segments: 14 });
+for (let j = 0; j < 3; j += 1) {
+  const jet = cyl(park, 0.035, 0.035, 0.5, 0x9bd9ff, [Math.cos(j * 2.1) * 0.18, 2.2, Math.sin(j * 2.1) * 0.18], { segments: 6 });
+  jet.rotation.x = Math.cos(j * 2.1) * 0.25;
+  jet.rotation.z = Math.sin(j * 2.1) * 0.25;
+}
+for (let t = 0; t < 8; t += 1) {
+  part(park, [1.5, 0.07, 1.05], t % 2 ? 0xa8adb3 : 0x9aa1a8, [Math.sin(t * 1.7) * 2.6, 0.04, 3.4 + t * 1.35]);
+}
+for (const [hx, hz, hs] of [[-2.6, -1.4, 1.7], [2.6, -1.4, 1.7], [-2.6, 1.6, 1.7], [2.6, 1.6, 1.7], [0, 2.6, 2.2], [0, -2.6, 2.2]]) {
+  part(park, [hs, 0.66, 0.5], 0x3f7d44, [hx, 0.33, hz], { castShadow: true });
+}
+for (const benchX of [-4.6, 4.6]) {
+  part(park, [0.09, 0.44, 0.55], 0x2b2f34, [benchX - 0.6, 0.22, 0]);
+  part(park, [0.09, 0.44, 0.55], 0x2b2f34, [benchX + 0.6, 0.22, 0]);
+  part(park, [1.7, 0.06, 0.16], 0x9c6b3d, [benchX, 0.45, -0.14]);
+  part(park, [1.7, 0.06, 0.16], 0x9c6b3d, [benchX, 0.45, 0.02]);
+  part(park, [1.7, 0.06, 0.16], 0x9c6b3d, [benchX, 0.45, 0.18]);
+  part(park, [1.7, 0.16, 0.06], 0x9c6b3d, [benchX, 0.72, -0.24]);
+  part(park, [1.7, 0.16, 0.06], 0x9c6b3d, [benchX, 0.92, -0.24]);
+}
+townGroup.add(park);
+
+// Árboles con raíces expuestas, tronco nudoso, ramas, capas de follaje y frutos.
+for (const [tx, tz, treeScale] of [[-10, 16, 1], [10, 19, 1.15], [-14, -2, 0.95]]) {
+  const tree = new THREE.Group();
+  tree.position.set(tx, 0, tz);
+  tree.scale.setScalar(treeScale);
+  part(tree, [0.3, 0.22, 0.5], 0x5c4028, [-0.18, 0.08, 0.1]);
+  part(tree, [0.5, 0.22, 0.3], 0x5c4028, [0.16, 0.08, -0.12]);
+  cyl(tree, 0.24, 0.34, 1.5, 0x6b4a2f, [0, 0.95, 0], { segments: 8, castShadow: true });
+  cyl(tree, 0.18, 0.26, 1.3, 0x6b4a2f, [0.07, 2.2, 0.05], { segments: 8, castShadow: true });
+  sph(tree, 0.16, 0x5c4028, [-0.2, 1.5, 0.14], { segments: 8 });
+  const branchA = part(tree, [1.5, 0.14, 0.14], 0x6b4a2f, [0.5, 2.9, 0.1]);
+  branchA.rotation.z = -0.5;
+  const branchB = part(tree, [0.14, 0.14, 1.2], 0x6b4a2f, [-0.35, 2.7, -0.1]);
+  branchB.rotation.x = 0.45;
+  const branchC = part(tree, [0.9, 0.12, 0.12], 0x6b4a2f, [0.9, 3.3, 0.15]);
+  branchC.rotation.z = -0.8;
+  sph(tree, 1.15, 0x3f8f4a, [0.1, 3.7, 0], { segments: 10, castShadow: true });
+  sph(tree, 0.85, 0x4da35a, [-0.75, 3.3, 0.2], { segments: 9 });
+  sph(tree, 0.8, 0x357a41, [0.75, 3.25, -0.15], { segments: 9 });
+  sph(tree, 0.5, 0x4da35a, [0.15, 4.4, 0.1], { segments: 8 });
+  sph(tree, 0.09, 0xe8595a, [-0.5, 3.1, 0.45], { segments: 6 });
+  sph(tree, 0.09, 0xf2b134, [0.85, 3.5, 0.4], { segments: 6 });
+  townGroup.add(tree);
+}
+
+// Faroles coloniales: pedestal, columna estriada, ménsula, linterna de 4
+// cristales, techito y foco cálido.
+for (const [lx, lz] of [[-8, 8], [8, 8], [-8, -8], [8, -8]]) {
+  const lamp = new THREE.Group();
+  lamp.position.set(lx, 0, lz);
+  cyl(lamp, 0.3, 0.4, 0.5, 0x3c4048, [0, 0.25, 0], { segments: 10 });
+  cyl(lamp, 0.09, 0.13, 2.6, 0x2b2f34, [0, 1.75, 0], { segments: 10, castShadow: true });
+  part(lamp, [0.44, 0.07, 0.16], 0x2b2f34, [0.22, 2.95, 0]);
+  part(lamp, [0.4, 0.4, 0.4], 0x1d2126, [0, 3.25, 0]);
+  for (const [gx, gz] of [[0.14, 0], [-0.14, 0], [0, 0.14], [0, -0.14]]) {
+    part(lamp, [0.2, 0.3, 0.02], 0xffe9a8, [gx, 3.25, gz], { transparent: true, opacity: 0.85, roughness: 0.3 });
+  }
+  const cap = cyl(lamp, 0.02, 0.3, 0.24, 0x1d2126, [0, 3.56, 0], { segments: 4 });
+  cap.rotation.y = Math.PI / 4;
+  const bulb = sph(lamp, 0.07, 0xfff3c4, [0, 3.22, 0], { segments: 8 });
+  bulb.material = new THREE.MeshBasicMaterial({ color: 0xffe9a8 });
+  townGroup.add(lamp);
+}
+
+// Casas ultra detalladas (~50 piezas c/u): zócalo de piedra, columnas de
+// esquina, puerta doble con marco y manijas, 6 ventanas con marco, cristal,
+// alféizar y persianas, balcón con barrotes, cornisa, techo con pretil,
+// chimenea con ladrillos, escalera exterior peldaño por peldaño con
+// pasamanos y cartel colgante.
 const houses = [];
 const houseColors = [0xff8a66, 0xf4ca62, 0x69a9e8, 0xc18ae0, 0x74c894, 0xf28faf];
+const glassMat = { transparent: true, opacity: 0.6, roughness: 0.15, metalness: 0.4 };
+function addWindow(house, px, pz, rotY, shutters) {
+  const win = new THREE.Group();
+  part(win, [0.95, 0.95, 0.1], 0xf3e6cf, [0, 0, 0]);
+  part(win, [0.72, 0.72, 0.06], 0x9be2f3, [0, 0, 0.05], glassMat);
+  part(win, [1.14, 0.1, 0.16], 0xcfc3ab, [0, -0.56, 0.06]);
+  if (shutters) {
+    part(win, [0.28, 0.82, 0.05], 0x713a20, [-0.66, 0, 0.05]);
+    part(win, [0.28, 0.82, 0.05], 0x713a20, [0.66, 0, 0.05]);
+  }
+  win.position.set(px, 2.45, pz);
+  win.rotation.y = rotY;
+  house.add(win);
+}
 for (let i = 0; i < 12; i += 1) {
   const angle = i * Math.PI * 2 / 12;
   const x = Math.cos(angle) * 32;
@@ -176,23 +339,66 @@ for (let i = 0; i < 12; i += 1) {
   const depth = i % 3 === 0 ? 8 : 7;
   const height = 3.5 + (i % 3) * 0.25;
   const house = new THREE.Group();
-  box(house, [width, height, depth], houseColors[i % houseColors.length], [0, height / 2, 0]);
-  box(house, [width + 0.55, 0.55, depth + 0.55], 0x854447, [0, height + 0.25, 0]);
-  box(house, [width * 0.22, 1.65, 0.12], 0x5c342c, [0, 0.85, depth / 2 + 0.065]);
-  for (const side of [-1, 1]) box(house, [0.85, 0.8, 0.1], 0x9be2f3, [side * width * 0.3, 2.2, depth / 2 + 0.08]);
+  const roofHeight = height + 0.55;
 
-  // Broad steps make the flat roof reachable; the matching height map is used by player movement.
+  part(house, [width + 0.35, 0.5, depth + 0.35], 0x8f8b84, [0, 0.25, 0], { castShadow: true });
+  part(house, [width, height, depth], houseColors[i % houseColors.length], [0, height / 2 + 0.5, 0], { castShadow: true });
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    part(house, [0.3, height, 0.3], 0xf3e6cf, [sx * (width / 2 - 0.15), height / 2 + 0.5, sz * (depth / 2 - 0.15)], { castShadow: true });
+  }
+
+  const doorZ = depth / 2 + 0.03;
+  part(house, [1.56, 2.34, 0.14], 0x6d4423, [0, 1.5, doorZ], { castShadow: true });
+  part(house, [0.68, 2.12, 0.1], 0x8a5a2b, [-0.37, 1.45, doorZ + 0.05]);
+  part(house, [0.68, 2.12, 0.1], 0x8a5a2b, [0.37, 1.45, doorZ + 0.05]);
+  part(house, [0.06, 0.22, 0.06], 0xffd24b, [-0.13, 1.4, doorZ + 0.13]);
+  part(house, [0.06, 0.22, 0.06], 0xffd24b, [0.13, 1.4, doorZ + 0.13]);
+  part(house, [2.1, 0.16, 1.1], 0xb0a08a, [0, 0.58, doorZ + 0.55], { castShadow: true });
+
+  addWindow(house, -width * 0.31, depth / 2 + 0.06, 0, true);
+  addWindow(house, width * 0.31, depth / 2 + 0.06, 0, true);
+  addWindow(house, width / 2 + 0.06, depth * 0.2, -Math.PI / 2, false);
+  addWindow(house, width / 2 + 0.06, -depth * 0.2, -Math.PI / 2, false);
+  addWindow(house, -width / 2 - 0.06, depth * 0.2, Math.PI / 2, false);
+  addWindow(house, 0, -depth / 2 - 0.06, Math.PI, false);
+
+  if (i % 3 === 0) {
+    part(house, [1.7, 0.1, 0.9], 0x8a6238, [width * 0.31, 1.85, depth / 2 + 0.45], { castShadow: true });
+    for (let b = 0; b < 3; b += 1) {
+      part(house, [0.05, 0.4, 0.05], 0x3c4048, [width * 0.31 - 0.7 + b * 0.7, 2.1, depth / 2 + 0.86]);
+    }
+  }
+
+  part(house, [width + 0.5, 0.14, depth + 0.5], 0x9c5f4a, [0, roofHeight - 0.07, 0], { castShadow: true });
+  for (const [bx, bz, bw, bd] of [
+    [0, (depth + 0.5) / 2 - 0.09, width + 0.5, 0.18],
+    [0, -((depth + 0.5) / 2 - 0.09), width + 0.5, 0.18],
+    [(width + 0.5) / 2 - 0.09, 0, 0.18, depth + 0.5],
+    [-((width + 0.5) / 2 - 0.09), 0, 0.18, depth + 0.5],
+  ]) part(house, [bw, 0.34, bd], 0x854447, [bx, roofHeight + 0.14, bz]);
+
+  part(house, [0.66, 1.15, 0.66], 0xa1503f, [width * 0.24, roofHeight + 0.5, -depth * 0.18], { castShadow: true });
+  part(house, [0.8, 0.14, 0.8], 0x6e3b2e, [width * 0.24, roofHeight + 1.1, -depth * 0.18]);
+  part(house, [0.16, 0.16, 0.5], 0x7d4a3a, [width * 0.24, roofHeight + 0.72, -depth * 0.18 - 0.4]);
+
   const stairLength = 4;
   const stairStart = depth / 2 + 0.4;
   for (let step = 0; step < 5; step += 1) {
-    const stepHeight = (height + 0.5) * (step + 1) / 5;
+    const stepHeight = roofHeight * (step + 1) / 5;
     const stepZ = stairStart + (step + 0.5) * stairLength / 5;
-    box(house, [2.1, stepHeight, stairLength / 5 + 0.04], 0xb68b60, [0, stepHeight / 2, stepZ]);
+    part(house, [2.1, stepHeight, stairLength / 5 + 0.04], 0xb68b60, [0, stepHeight / 2, stepZ], { castShadow: step === 4 });
   }
+  for (const side of [-1, 1]) {
+    part(house, [0.08, 0.08, stairLength], 0x5c342c, [side * 1.0, roofHeight * 0.5 + 0.45, stairStart + stairLength / 2]);
+  }
+
+  part(house, [0.1, 0.5, 0.1], 0x3c4048, [-width * 0.31, 2.75, depth / 2 + 0.62]);
+  part(house, [0.6, 0.42, 0.05], 0x2e3338, [-width * 0.31, 2.52, depth / 2 + 0.66]);
+
   house.position.set(x, 0, z);
   house.rotation.y = -angle;
   townGroup.add(house);
-  houses.push({ x, z, angle, width, depth, roofHeight: height + 0.525, stairLength });
+  houses.push({ x, z, angle, width, depth, roofHeight, stairLength });
 }
 
 // Melee weapons can be found around the plaza, the ring and rooftops.
@@ -280,7 +486,7 @@ const GUN_DEFAULTS = {
   sniper: { mag: 5, reserve: 20 },
   mg: { mag: 100, reserve: 200 },
 };
-const UTILITY_IDS = ['medkit', 'bandage', 'energy', 'vest'];
+const HEAL_IDS = ['bandage', 'medkit'];
 const savedOwnedWeapons = Array.isArray(saved.ownedWeapons) ? saved.ownedWeapons : [];
 const profile = {
   health: Number(saved.health) || 100,
@@ -305,8 +511,8 @@ const profile = {
   equippedAbility: ABILITY_BY_ID[saved.equippedAbility] ? saved.equippedAbility : null,
   pistolId: WEAPON_BY_ID[saved.pistolId]?.category === 'pistols' && savedOwnedWeapons.includes(saved.pistolId) ? saved.pistolId : 'pistol',
   rifleId: WEAPON_BY_ID[saved.rifleId]?.category === 'rifles' && savedOwnedWeapons.includes(saved.rifleId) ? saved.rifleId : 'ak27',
-  utilityId: UTILITY_IDS.includes(saved.utilityId) ? saved.utilityId : 'medkit',
-  slot: ['gun1', 'gun2', 'melee', 'utility', 'bomb'].includes(saved.slot) ? saved.slot : 'gun1',
+  utilityId: HEAL_IDS.includes(saved.utilityId) ? saved.utilityId : 'medkit',
+  slot: ['melee', 'gun1', 'gun2', 'heal', 'bomb'].includes(saved.slot) ? saved.slot : 'gun1',
   ammo: Object.fromEntries(Object.entries(GUN_DEFAULTS).map(([gunId, defaults]) => [gunId, {
     mag: Math.min(defaults.mag, Math.max(0, Number(saved.ammo?.[gunId]?.mag ?? defaults.mag))) || 0,
     reserve: Math.max(0, Number(saved.ammo?.[gunId]?.reserve ?? defaults.reserve)) || 0,
@@ -361,18 +567,19 @@ let trainingAt = 0;
 let toastTimer;
 const keys = new Set();
 const touchKeys = new Set();
-let blocking = false;
+let aimHeld = false;
+let adsActive = false;
 let pointer = null;
 let lastPointer = null;
 let lastStateSent = 0;
 const bombs = [];
 const tracers = [];
 const activeFlashes = [];
-const SLOTS = ['gun1', 'gun2', 'melee', 'utility', 'bomb'];
+const SLOTS = ['melee', 'gun1', 'gun2', 'heal', 'bomb'];
 const WEAPON_TABS = [
-  { id: 'pistols', label: '🔫 Armitas' },
-  { id: 'rifles', label: '🔥 Armas' },
   { id: 'melee', label: '👊 Cosas de Golpear' },
+  { id: 'pistols', label: '🔫 Armitas' },
+  { id: 'rifles', label: '🔥 Armotas' },
 ];
 const abilityState = { activeId: null, endsAt: 0, readyAt: 0, data: {} };
 const visualEffects = [];
@@ -508,7 +715,7 @@ function buyAbility(ability) {
   persist();
   refreshHud();
   renderShopList();
-  showToast(`${ability.name} comprada y equipada en [Q] (3.0s).`);
+  showToast(`${ability.name} comprada y equipada en [F] (3.0s).`);
 }
 
 function equipAbility(ability) {
@@ -516,7 +723,7 @@ function equipAbility(ability) {
   persist();
   refreshHud();
   renderShopList();
-  showToast(`${ability.name} equipada en [Q].`);
+  showToast(`${ability.name} equipada en [F].`);
 }
 
 function upgradeAbility(ability, level, cost) {
@@ -611,7 +818,7 @@ function renderShopList() {
         level
           ? `${ability.name} · ${rarity.name} · Nv${level} · ${(abilityDuration(level) / 1000).toFixed(1)}s`
           : `${ability.name} · ${rarity.name} · ${priceLabel} · ${ability.cooldown / 1000}s CD`,
-        level === 0 ? 'Comprar' : equipped ? 'Equipada [Q]' : 'Equipar',
+        level === 0 ? 'Comprar' : equipped ? 'Equipada [F]' : 'Equipar',
         () => (level === 0 ? buyAbility(ability) : equipAbility(ability)),
         { borderColor: rarity.color },
       );
@@ -635,17 +842,29 @@ function renderShopList() {
     }
   } else {
     for (const entry of ITEMS.filter((item) => item.type === 'tactic')) {
-      addRow(`${entry.name} · x${profile.supplies[entry.id] ?? 0} · $${entry.price}`, 'Comprar +1', () => {
+      const instant = entry.id === 'energy' || entry.id === 'vest';
+      const stock = instant ? '' : ` · x${profile.supplies[entry.id] ?? 0}`;
+      addRow(`${entry.name}${stock} · $${entry.price}`, instant ? 'Comprar y usar' : 'Comprar +1', () => {
         if (profile.money < entry.price) {
           showToast('No tienes suficiente dinero.');
           return;
         }
         profile.money -= entry.price;
-        profile.supplies[entry.id] = (profile.supplies[entry.id] ?? 0) + 1;
+        if (instant) {
+          if (entry.id === 'vest') {
+            profile.shield = Math.min(100, profile.shield + entry.shield);
+            showToast(`${entry.name}: escudo ${profile.shield}.`);
+          } else {
+            energyUntil = performance.now() + entry.speedBoost * 1000;
+            showToast(`⚡ Energía: +35% de velocidad por ${entry.speedBoost}s.`);
+          }
+        } else {
+          profile.supplies[entry.id] = (profile.supplies[entry.id] ?? 0) + 1;
+          showToast(`${entry.name} comprado (llevas ${profile.supplies[entry.id]}).`);
+        }
         persist();
         refreshHud();
         renderShopList();
-        showToast(`${entry.name} comprado (llevas ${profile.supplies[entry.id]}).`);
       });
     }
   }
@@ -660,8 +879,8 @@ function currentGun() {
 function selectSlot(slotId) {
   if (!SLOTS.includes(slotId)) return;
   if (profile.slot === slotId) {
-    if (slotId === 'utility') {
-      const next = UTILITY_IDS[(UTILITY_IDS.indexOf(profile.utilityId) + 1) % UTILITY_IDS.length];
+    if (slotId === 'heal') {
+      const next = HEAL_IDS[(HEAL_IDS.indexOf(profile.utilityId) + 1) % HEAL_IDS.length];
       profile.utilityId = next;
       persist();
       updateHeldMesh();
@@ -682,7 +901,7 @@ function updateHeldMesh() {
     vision.rig.setWeapon(gun.createMesh());
   } else if (profile.slot === 'melee') {
     vision.rig.setWeapon(profile.weaponId === 'fists' ? null : WEAPON_BY_ID[profile.weaponId].createMesh());
-  } else if (profile.slot === 'utility') {
+  } else if (profile.slot === 'heal') {
     vision.rig.setWeapon(ITEM_BY_ID[profile.utilityId].createMesh());
   } else {
     vision.rig.setWeapon(ITEM_BY_ID.bomb.createMesh());
@@ -710,7 +929,7 @@ function refreshHud() {
   let weaponText;
   if (gun) weaponText = `${gun.name} · ${gunAmmo.mag}/${gunAmmo.reserve}`;
   else if (profile.slot === 'melee') weaponText = `${WEAPON_BY_ID[profile.weaponId].name} · ${ITEMS.find((item) => item.id === profile.itemId)?.name ?? ''}`;
-  else if (profile.slot === 'utility') weaponText = `${ITEM_BY_ID[profile.utilityId].name} · click para usar`;
+  else if (profile.slot === 'heal') weaponText = `${ITEM_BY_ID[profile.utilityId].name} · click para usar`;
   else weaponText = '💣 Bomba · click para lanzar';
   ui.weapon.textContent = weaponText;
   ui.training.hidden = zone !== 'sky';
@@ -843,7 +1062,7 @@ function attack() {
     shoot(gun);
     return;
   }
-  if (profile.slot === 'utility') {
+  if (profile.slot === 'heal') {
     useUtility(profile.utilityId);
     return;
   }
@@ -874,6 +1093,7 @@ function shoot(gun) {
   }
   nextShotAt = now + gun.fireRate;
   ammo.mag -= 1;
+  if (ammo.mag <= 0 && ammo.reserve > 0) reload();
   vision.rig.play('attack', now);
   const origin = camera.getWorldPosition(new THREE.Vector3());
   const baseDirection = camera.getWorldDirection(new THREE.Vector3());
@@ -887,10 +1107,11 @@ function shoot(gun) {
   const damageByTarget = new Map();
   for (let pellet = 0; pellet < pellets; pellet += 1) {
     const direction = baseDirection.clone();
-    if (gun.spread && pellet > 0) {
-      direction.x += (Math.random() - 0.5) * gun.spread * 2;
-      direction.y += (Math.random() - 0.5) * gun.spread * 2;
-      direction.z += (Math.random() - 0.5) * gun.spread * 2;
+    const spread = gun.spread * (adsActive ? 0.45 : 1);
+    if (spread && pellet > 0) {
+      direction.x += (Math.random() - 0.5) * spread * 2;
+      direction.y += (Math.random() - 0.5) * spread * 2;
+      direction.z += (Math.random() - 0.5) * spread * 2;
       direction.normalize();
     }
     const ray = new THREE.Ray(origin, direction);
@@ -950,6 +1171,7 @@ function reload() {
   if (ammo.mag >= gun.mag || ammo.reserve <= 0) return;
   reloading = true;
   reloadDoneAt = performance.now() + 1400;
+  vision.rig.play('reload', performance.now());
   showToast('🔄 Recargando...');
 }
 
@@ -969,7 +1191,6 @@ function takeDamage(amount) {
     return;
   }
   if (abilityActive('guard')) amount *= 0.2;
-  if (blocking) amount *= 0.35;
   if (profile.shield > 0) {
     const absorbed = Math.min(profile.shield, amount);
     profile.shield -= absorbed;
@@ -1227,7 +1448,7 @@ function refreshAbilityHud(now = performance.now()) {
   if (!ui.ability) return;
   const ability = profile.equippedAbility ? ABILITY_BY_ID[profile.equippedAbility] : null;
   if (!ability || !(profile.abilities[ability.id] > 0)) {
-    ui.ability.textContent = '⚡ [Q] —';
+    ui.ability.textContent = '⚡ [F] —';
     ui.ability.style.color = '';
     return;
   }
@@ -1239,7 +1460,7 @@ function refreshAbilityHud(now = performance.now()) {
     ui.ability.textContent = `⏳ ${Math.ceil((abilityState.readyAt - now) / 1000)}s`;
     ui.ability.style.color = '#94a3b8';
   } else {
-    ui.ability.textContent = '⚡ [Q] ✅';
+    ui.ability.textContent = '⚡ [F] ✅';
     ui.ability.style.color = rarity.color;
   }
 }
@@ -1387,10 +1608,8 @@ function setAction(name, active) {
     attackHeld = active;
     if (active) attack();
   }
-  if (name === 'block') {
-    blocking = active;
-    if (active) vision.rig.play('block');
-  }
+  if (name === 'aim') aimHeld = active;
+  if (name === 'reload' && active) reload();
   if (name === 'jump' && active && grounded) {
     verticalVelocity = 7.5;
     grounded = false;
@@ -1405,10 +1624,10 @@ function setAction(name, active) {
 }
 
 const SLOT_KEYS = {
-  Digit1: 'gun1', Numpad1: 'gun1',
-  Digit2: 'gun2', Numpad2: 'gun2',
-  Digit3: 'melee', Numpad3: 'melee',
-  Digit4: 'utility', Numpad4: 'utility',
+  Digit1: 'melee', Numpad1: 'melee',
+  Digit2: 'gun1', Numpad2: 'gun1',
+  Digit3: 'gun2', Numpad3: 'gun2',
+  Digit4: 'heal', Numpad4: 'heal',
   Digit5: 'bomb', Numpad5: 'bomb',
 };
 
@@ -1417,21 +1636,25 @@ document.addEventListener('keydown', (event) => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code)) event.preventDefault();
   if (event.code === 'KeyE' && !event.repeat) interact();
   if (event.code === 'KeyR') reload();
-  if (event.code === 'KeyQ' && !event.repeat) activateAbility();
+  if (event.code === 'KeyQ' && !event.repeat && !openShopKind) setAction('attack', true);
+  if (event.code === 'KeyF' && !event.repeat) activateAbility();
   if (event.code === 'Escape') closeShop();
   if (SLOT_KEYS[event.code]) selectSlot(SLOT_KEYS[event.code]);
   if (event.code === 'Space' && !event.repeat) setAction('jump', true);
 });
-document.addEventListener('keyup', (event) => keys.delete(event.code));
-window.addEventListener('blur', () => { keys.clear(); touchKeys.clear(); blocking = false; attackHeld = false; });
+document.addEventListener('keyup', (event) => {
+  keys.delete(event.code);
+  if (event.code === 'KeyQ') setAction('attack', false);
+});
+window.addEventListener('blur', () => { keys.clear(); touchKeys.clear(); aimHeld = false; attackHeld = false; });
 canvas.addEventListener('contextmenu', (event) => event.preventDefault());
 canvas.addEventListener('mousedown', (event) => {
   if (event.button === 0) setAction('attack', true);
-  if (event.button === 2) setAction('block', true);
+  if (event.button === 2) setAction('aim', true);
 });
 window.addEventListener('mouseup', (event) => {
   if (event.button === 0) setAction('attack', false);
-  if (event.button === 2) setAction('block', false);
+  if (event.button === 2) setAction('aim', false);
 });
 
 for (const button of document.querySelectorAll('[data-move]')) {

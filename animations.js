@@ -35,6 +35,9 @@ export function createFirstPersonRig(camera) {
     actionStarted: 0,
     combo: 0,
     weapon: null,
+    weaponBase: null,
+    ads: 0,
+    bob: 0,
     setWeapon(mesh) {
       if (this.weapon) rightArm.remove(this.weapon);
       this.weapon = mesh;
@@ -42,6 +45,7 @@ export function createFirstPersonRig(camera) {
         mesh.scale.setScalar(0.62);
         mesh.position.set(0.05, -0.12, -0.71);
         mesh.rotation.x = 0.15;
+        this.weaponBase = { x: 0.05, y: -0.12, z: -0.71 };
         rightArm.add(mesh);
       }
     },
@@ -71,8 +75,34 @@ export function createFirstPersonRig(camera) {
         this.rightArm.position.set(0.2, -0.18, -0.62);
         this.leftArm.rotation.x = -0.45;
         this.rightArm.rotation.x = -0.45;
+      } else if (this.action === 'reload') {
+        const cycle = Math.min(elapsed / 0.7, 2);
+        const swing = Math.sin((cycle % 1) * Math.PI);
+        this.rightArm.position.y -= 0.18 * swing;
+        this.rightArm.rotation.x = 0.75 * swing;
+        this.leftArm.position.set(-0.26, -0.24, -0.58);
+        this.leftArm.rotation.x = -0.95 * swing;
       } else {
         this.action = 'idle';
+      }
+
+      const ads = this.ads ?? 0;
+      if (ads > 0.001) {
+        this.rightArm.position.x += (0.14 - this.rightArm.position.x) * ads;
+        this.rightArm.position.y += 0.1 * ads;
+        this.leftArm.position.x += (-0.14 - this.leftArm.position.x) * ads;
+        this.leftArm.position.y += 0.1 * ads;
+      }
+      if (this.weapon && this.weaponBase) {
+        const base = this.weaponBase;
+        this.weapon.position.x = base.x + (0 - base.x) * ads;
+        this.weapon.position.y = base.y + (0.08 - base.y) * ads;
+      }
+      const bob = this.bob ?? 0;
+      this.rig.rotation.z = bob > 0 ? Math.sin(now / 190) * 0.012 * bob : 0;
+      if (bob > 0) {
+        this.leftArm.position.y += Math.sin(now / 95) * 0.03 * bob;
+        this.rightArm.position.y += Math.sin(now / 95 + 1.7) * 0.03 * bob;
       }
     },
   };
