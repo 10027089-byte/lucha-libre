@@ -45,8 +45,8 @@ const floor = (parent, size, color, y) => {
 const skyGroup = new THREE.Group();
 const townGroup = new THREE.Group();
 scene.add(skyGroup, townGroup);
-floor(skyGroup, [70, 70], 0x68c8b3, 65);
-box(skyGroup, [70, 1.1, 70], 0xe6f8ff, [0, 64.35, 0]);
+floor(skyGroup, [18, 18], 0x68c8b3, 65);
+box(skyGroup, [18, 1.1, 18], 0xe6f8ff, [0, 64.35, 0]);
 
 function makeCloud(x, y, z, scale = 1) {
   const cloud = new THREE.Group();
@@ -68,34 +68,35 @@ for (let i = 0; i < 17; i += 1) {
 }
 
 // Training bag and its simple padded stand.
-box(skyGroup, [0.32, 0.32, 0.32], 0x444851, [-9, 65.16, 0]);
+box(skyGroup, [0.32, 0.32, 0.32], 0x444851, [-7, 65.16, 5]);
 const bag = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.46, 1.85, 16), mat(0x913a38));
-bag.position.set(-9, 66.15, 0);
+bag.position.set(-7, 66.15, 5);
 bag.castShadow = true;
 skyGroup.add(bag);
 const bagTop = new THREE.Mesh(new THREE.SphereGeometry(0.4, 16, 10), mat(0x913a38));
-bagTop.position.set(-9, 67.05, 0);
+bagTop.position.set(-7, 67.05, 5);
 skyGroup.add(bagTop);
-box(skyGroup, [1, 0.12, 0.12], 0x777b83, [-9, 67.17, 0]);
+box(skyGroup, [1, 0.12, 0.12], 0x777b83, [-7, 67.17, 5]);
 
-// The portal is a visible gateway at the edge of the sky platform.
-const portal = new THREE.Group();
-const portalFrame = new THREE.Mesh(new THREE.TorusGeometry(1.7, 0.18, 12, 32), mat(0xffd875));
-portalFrame.position.set(0, 2.1, 0);
-portal.add(portalFrame);
-const portalGlow = new THREE.Mesh(
-  new THREE.CircleGeometry(1.55, 32),
-  new THREE.MeshBasicMaterial({ color: 0x9861ee, transparent: true, opacity: 0.55, side: THREE.DoubleSide }),
+// Único Aro Dorado del lobby, apoyado sobre su pedestal: se activa con [E].
+const jumpRing = new THREE.Group();
+const goldenRing = new THREE.Mesh(
+  new THREE.TorusGeometry(1.6, 0.18, 12, 40),
+  new THREE.MeshStandardMaterial({ color: 0xffd24b, emissive: 0xd9a441, emissiveIntensity: 0.9, roughness: 0.3, metalness: 0.6 }),
 );
-portalGlow.position.set(0, 2.1, -0.05);
-portal.add(portalGlow);
-portal.position.set(9, 65.1, -3);
-skyGroup.add(portal);
+goldenRing.position.y = 2.15;
+jumpRing.add(goldenRing);
+box(jumpRing, [1.7, 0.26, 1.7], 0x8a6238, [0, 0.13, 0]);
+box(jumpRing, [1.2, 0.2, 1.2], 0x6b4a2f, [0, 0.36, 0]);
+box(jumpRing, [0.16, 1.2, 0.16], 0x5d4025, [-1.5, 1.1, 0]);
+box(jumpRing, [0.16, 1.2, 0.16], 0x5d4025, [1.5, 1.1, 0]);
+jumpRing.position.set(0, 65, 4.5);
+skyGroup.add(jumpRing);
 
 const SKY_SHOPS = [
-  { shop: 'guns', x: -11, z: -13, accent: '#7ec8ff', title: '🏪 ARMERÍA' },
-  { shop: 'supplies', x: -4, z: -13, accent: '#7dffbd', title: '🎒 BOTIQUINES Y BOMBAS' },
-  { shop: 'abilities', x: 3, z: -13, accent: '#d19bff', title: '⚡ TIENDA DE HABILIDADES' },
+  { shop: 'guns', x: -6, z: -6.5, accent: '#7ec8ff', title: '🏪 ARMERÍA' },
+  { shop: 'supplies', x: 0, z: -6.5, accent: '#7dffbd', title: '🎒 BOTIQUINES Y BOMBAS' },
+  { shop: 'abilities', x: 6, z: -6.5, accent: '#d19bff', title: '⚡ TIENDA DE HABILIDADES' },
 ];
 
 function makeSignTexture(title, accent) {
@@ -141,15 +142,8 @@ for (const stall of SKY_SHOPS) {
   skyGroup.add(group);
 }
 
-const jumpRing = new THREE.Mesh(
-  new THREE.TorusGeometry(1.9, 0.2, 12, 40),
-  new THREE.MeshStandardMaterial({ color: 0x49e6ff, emissive: 0x1ec8ea, emissiveIntensity: 1.1, roughness: 0.3, metalness: 0.4 }),
-);
-jumpRing.position.set(2, 66.9, -24);
-skyGroup.add(jumpRing);
-
 // Barandales sólidos alrededor del Lobby en el Cielo.
-for (const [rx, rz, rw, rd] of [[0, -32.4, 65.2, 0.24], [0, 32.4, 65.2, 0.24], [-32.4, 0, 0.24, 65.2], [32.4, 0, 0.24, 65.2]]) {
+for (const [rx, rz, rw, rd] of [[0, -8.85, 18, 0.24], [0, 8.85, 18, 0.24], [-8.85, 0, 0.24, 18], [8.85, 0, 0.24, 18]]) {
   box(skyGroup, [rw, 0.22, rd], 0xd7e9f5, [rx, 66.05, rz]);
   box(skyGroup, [rw, 0.18, rd], 0xbfd9ea, [rx, 65.55, rz]);
   box(skyGroup, [rw, 0.85, rd], 0xf2f8fc, [rx, 65.85, rz]);
@@ -464,7 +458,7 @@ for (const [tx, tz] of [[-10, 16], [10, 19], [-14, -2]]) cylColliders.push({ x: 
 for (const [lx, lz] of [[-8, 8], [8, 8], [-8, -8], [8, -8]]) cylColliders.push({ x: lx, z: lz, r: 0.3, bottom: 0, top: 3.7 });
 for (const [px, pz] of postPositions) cylColliders.push({ x: px, z: pz - 25, r: 0.42, bottom: 0, top: 3.3 });
 for (const tx of [-8.6, 8.6]) cylColliders.push({ x: tx, z: -19.8, r: 0.32, bottom: 0, top: 4.7 });
-cylColliders.push({ x: -9, z: 0, r: 0.6, bottom: 65, top: 67.2 });
+cylColliders.push({ x: -7, z: 5, r: 0.6, bottom: 65, top: 67.2 });
 
 function resolveCollisions(pos) {
   const headY = pos.y + 1.7;
@@ -1144,14 +1138,13 @@ function launchToTown() {
   zone = 'town';
   parachuteActive = false;
   parachute.visible = false;
-  localRoot.position.x = THREE.MathUtils.clamp(localRoot.position.x, -40, 40);
-  localRoot.position.z = THREE.MathUtils.clamp(localRoot.position.z, -40, 40);
-  localRoot.position.y = 115;
-  verticalVelocity = -3;
+  localRoot.position.set(0, 40, 0);
+  verticalVelocity = -2;
   grounded = false;
-  fallPeakY = 115;
+  fallPeakY = 40;
+  safeFall = false;
   refreshHud();
-  showToast('🪂 ¡Salto al vacío! Mantén E para abrir el paracaídas.');
+  showToast('🪂 ¡Salto al vacío sobre el pueblo! Mantén E para abrir el paracaídas.');
 }
 
 function nearestOpponent(maxDistance = Infinity) {
@@ -1846,7 +1839,7 @@ function interact() {
       }
     }
   }
-  if (zone === 'sky' && Math.hypot(localRoot.position.x + 9, localRoot.position.z) < 2.2 && now - trainingAt > 1800) {
+  if (zone === 'sky' && Math.hypot(localRoot.position.x + 7, localRoot.position.z - 5) < 2.2 && now - trainingAt > 1800) {
     trainingAt = now;
     profile.strength += 1;
     profile.maxHealth += 5;
@@ -1856,9 +1849,9 @@ function interact() {
     showToast(`Entrenamiento: Fuerza ${profile.strength} · Salud máxima ${profile.maxHealth}`);
     return;
   }
-  if (zone === 'sky' && Math.hypot(localRoot.position.x - 9, localRoot.position.z + 3) < 3.2) {
-    if (fightOpen || practiceMode) changeZone('town');
-    else showToast('El portal se abrirá cuando haya 3 luchadores.');
+  if (zone === 'sky' && Math.hypot(localRoot.position.x, localRoot.position.z - 4.5) < 2.6) {
+    if (fightOpen || practiceMode) launchToTown();
+    else showToast('⏳ El aro se activará cuando haya 3 luchadores.');
     return;
   }
   if (zone === 'town') {
@@ -2154,8 +2147,8 @@ function animate() {
       fallPeakY = ground;
     }
   } else {
-    localRoot.position.x = THREE.MathUtils.clamp(localRoot.position.x, -32, 32);
-    localRoot.position.z = THREE.MathUtils.clamp(localRoot.position.z, -32, 32);
+    localRoot.position.x = THREE.MathUtils.clamp(localRoot.position.x, -8.4, 8.4);
+    localRoot.position.z = THREE.MathUtils.clamp(localRoot.position.z, -8.4, 8.4);
     resolveCollisions(localRoot.position);
     const ground = 65;
     if (localRoot.position.y > ground || verticalVelocity > 0) {
@@ -2171,7 +2164,7 @@ function animate() {
       grounded = true;
     }
   }
-  if (zone === 'sky' && (fightOpen || practiceMode) && Math.hypot(localRoot.position.x - 9, localRoot.position.z + 3) < 2.3) ui.portal.textContent = 'Saltar al pueblo (E)';
+  if (zone === 'sky' && (fightOpen || practiceMode) && Math.hypot(localRoot.position.x, localRoot.position.z - 4.5) < 2.6) ui.portal.textContent = '[E] Saltar al Pueblo';
   else ui.portal.textContent = 'Saltar al pueblo';
 
   if (grounded && !wasGrounded) vision.rig.play('land', now);
@@ -2195,10 +2188,6 @@ function animate() {
   refreshAbilityHud(now);
   jumpRing.scale.setScalar(1 + Math.sin(now / 300) * 0.04);
   if (abilityRing.visible) abilityRing.rotation.z += dt * 1.5;
-  if (zone === 'sky' && localRoot.position.y > 65.2 && localRoot.position.y < 69
-    && Math.hypot(localRoot.position.x - jumpRing.position.x, localRoot.position.z - jumpRing.position.z) < 1.6) {
-    launchToTown();
-  }
   const autoGun = currentGun();
   if (attackHeld && autoGun?.auto) shoot(autoGun);
   if (reloading && now >= reloadDoneAt) {

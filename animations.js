@@ -1,7 +1,13 @@
 import * as THREE from 'three';
 
-const ARM_HOME = { x: 0.43, y: -0.42, z: -0.52 };
-const ARM_LEFT_TWOH = { x: 0.22, y: -0.45, z: -0.95 };
+const ARM_HOME = { x: 0.38, y: -0.36, z: -0.18 };
+const FIST_REACH = 0.6;
+
+function gripWorldOffset(offset, scale, rotation) {
+  return new THREE.Vector3(...offset)
+    .multiplyScalar(scale)
+    .applyEuler(new THREE.Euler(rotation[0], rotation[1], rotation[2]));
+}
 
 function part(geo, material) {
   return new THREE.Mesh(geo, material);
@@ -108,32 +114,47 @@ export function createFirstPersonRig(camera) {
     swayX: 0,
     swayY: 0,
     twoHanded: false,
-    leftHandHome: ARM_LEFT_TWOH,
+    leftHandHome: { x: -ARM_HOME.x, y: ARM_HOME.y, z: ARM_HOME.z },
     lastShot: 0,
     shotCount: 0,
     spin: 0,
     lastNow: performance.now(),
     setWeapon(mesh, preset = 'item') {
       const presets = {
-        gun: { scale: 1.81, pos: [0.14, -0.17, -0.5], rot: [0.04, -0.38, 0.05], twoHanded: true, leftHand: ARM_LEFT_TWOH },
-        melee: { scale: 1.19, pos: [0.05, -0.16, -0.55], rot: [0.42, -0.2, 0.12], twoHanded: false },
-        melee2h: { scale: 1.19, pos: [0.06, -0.2, -0.5], rot: [0.35, -0.3, 0.1], twoHanded: true, leftHand: { x: 0.32, y: -0.55, z: -0.72 } },
-        chair: { scale: 1.0, pos: [0.02, -0.2, -0.6], rot: [0.12, -0.22, 0.04], twoHanded: true, leftHand: { x: 0.02, y: -0.52, z: -0.88 } },
-        item: { scale: 1.63, pos: [0.04, -0.2, -0.55], rot: [0.12, 0, 0], twoHanded: false },
+        gun: { scale: 1.81, grip: [0, -0.11, 0.05], foregrip: [0, 0.02, -0.32], rot: [0.04, -0.38, 0.05], twoHanded: true },
+        melee: { scale: 1.19, grip: [0, -0.1, 0.18], rot: [0.42, -0.2, 0.12], twoHanded: false },
+        melee2h: { scale: 1.19, grip: [0, -0.15, 0.1], foregrip: [0, -0.13, 0.3], rot: [0.35, -0.3, 0.1], twoHanded: true },
+        chair: { scale: 1.0, grip: [0.17, 0.02, 0.06], foregrip: [-0.17, 0.02, 0.06], rot: [0.12, -0.22, 0.04], twoHanded: true },
+        item: { scale: 1.63, grip: [0, -0.06, 0], rot: [0.12, 0, 0], twoHanded: false },
       };
       const config = presets[preset] ?? presets.item;
       if (this.weapon) rightArm.remove(this.weapon);
       this.weapon = mesh;
       if (mesh) {
         mesh.scale.setScalar(config.scale);
-        mesh.position.set(...config.pos);
+        const gripOffset = gripWorldOffset(config.grip, config.scale, config.rot);
+        const pos = [
+          ARM_HOME.x - gripOffset.x,
+          ARM_HOME.y - gripOffset.y,
+          ARM_HOME.z - FIST_REACH - gripOffset.z,
+        ];
+        mesh.position.set(...pos);
         mesh.rotation.set(...config.rot);
         this.weaponBase = {
-          pos: config.pos.slice(),
+          pos,
           rot: config.rot.slice(),
         };
         this.twoHanded = Boolean(config.twoHanded);
-        this.leftHandHome = config.leftHand ?? { x: -ARM_HOME.x, y: ARM_HOME.y, z: ARM_HOME.z };
+        if (config.foregrip) {
+          const foregripOffset = gripWorldOffset(config.foregrip, config.scale, config.rot);
+          this.leftHandHome = {
+            x: pos[0] + foregripOffset.x,
+            y: pos[1] + foregripOffset.y,
+            z: pos[2] + foregripOffset.z,
+          };
+        } else {
+          this.leftHandHome = { x: -ARM_HOME.x, y: ARM_HOME.y, z: ARM_HOME.z };
+        }
         rightArm.add(mesh);
       }
     },
@@ -237,8 +258,8 @@ export function createFirstPersonRig(camera) {
         this.leftArm.rotation.x = 0.1;
       }
       if (!this.weapon && this.action === 'idle') {
-        this.rightArm.position.set(0.3, -0.28, -0.55);
-        this.leftArm.position.set(-0.3, -0.28, -0.55);
+        this.rightArm.position.set(0.3, -0.24, -0.16);
+        this.leftArm.position.set(-0.3, -0.24, -0.16);
         this.rightArm.rotation.x = -1.15;
         this.leftArm.rotation.x = -1.15;
         this.rightArm.rotation.z = 0.25;
