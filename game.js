@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { WEAPONS, WEAPON_BY_ID } from './weapons.js';
 import { ITEMS, ITEM_BY_ID } from './items.js';
+import { ABILITIES, ABILITY_BY_ID, RARITY_BY_ID, abilityDuration, upgradeCost, MAX_LEVEL } from './abilities.js';
 import { createVision } from './vision.js';
 import * as Boxity from './boxity.js';
 import './styles.css';
@@ -94,6 +95,7 @@ skyGroup.add(portal);
 const SKY_SHOPS = [
   { shop: 'guns', x: -11, z: -13, accent: '#7ec8ff', title: '🏪 ARMERÍA' },
   { shop: 'supplies', x: -4, z: -13, accent: '#7dffbd', title: '🎒 BOTIQUINES Y BOMBAS' },
+  { shop: 'abilities', x: 3, z: -13, accent: '#d19bff', title: '⚡ TIENDA DE HABILIDADES' },
 ];
 
 function makeSignTexture(title, accent) {
@@ -269,6 +271,17 @@ function createHealthBar() {
 
 const playerData = (await Boxity.init()) ?? Boxity.getPlayer();
 const saved = Boxity.loadData('profile', {});
+const GUN_DEFAULTS = {
+  pistol: { mag: 12, reserve: 36 },
+  revolver: { mag: 6, reserve: 24 },
+  duals: { mag: 24, reserve: 72 },
+  ak27: { mag: 30, reserve: 90 },
+  shotgun: { mag: 6, reserve: 24 },
+  sniper: { mag: 5, reserve: 20 },
+  mg: { mag: 100, reserve: 200 },
+};
+const UTILITY_IDS = ['medkit', 'bandage', 'energy', 'vest'];
+const savedOwnedWeapons = Array.isArray(saved.ownedWeapons) ? saved.ownedWeapons : [];
 const profile = {
   health: Number(saved.health) || 100,
   maxHealth: Number(saved.maxHealth) || 100,
@@ -281,20 +294,23 @@ const profile = {
   ownedItems: Array.isArray(saved.ownedItems) ? [...new Set(['rookie-belt', ...saved.ownedItems])] : ['rookie-belt'],
   itemId: saved.itemId || 'rookie-belt',
   supplies: {
+    bandage: Math.max(0, Number(saved.supplies?.bandage ?? 0)) || 0,
+    energy: Math.max(0, Number(saved.supplies?.energy ?? 0)) || 0,
     medkit: Math.max(0, Number(saved.supplies?.medkit ?? 1)) || 0,
     bomb: Math.max(0, Number(saved.supplies?.bomb ?? 1)) || 0,
+    vest: Math.max(0, Number(saved.supplies?.vest ?? 0)) || 0,
   },
-  slot: ['pistol', 'ak27', 'melee', 'medkit', 'bomb'].includes(saved.slot) ? saved.slot : 'pistol',
-  ammo: {
-    pistol: {
-      mag: Math.min(12, Math.max(0, Number(saved.ammo?.pistol?.mag ?? 12))) || 0,
-      reserve: Math.max(0, Number(saved.ammo?.pistol?.reserve ?? 36)) || 0,
-    },
-    ak27: {
-      mag: Math.min(30, Math.max(0, Number(saved.ammo?.ak27?.mag ?? 30))) || 0,
-      reserve: Math.max(0, Number(saved.ammo?.ak27?.reserve ?? 90)) || 0,
-    },
-  },
+  shield: Math.max(0, Number(saved.shield ?? 0)) || 0,
+  abilities: saved.abilities && typeof saved.abilities === 'object' ? { ...saved.abilities } : {},
+  equippedAbility: ABILITY_BY_ID[saved.equippedAbility] ? saved.equippedAbility : null,
+  pistolId: WEAPON_BY_ID[saved.pistolId]?.category === 'pistols' && savedOwnedWeapons.includes(saved.pistolId) ? saved.pistolId : 'pistol',
+  rifleId: WEAPON_BY_ID[saved.rifleId]?.category === 'rifles' && savedOwnedWeapons.includes(saved.rifleId) ? saved.rifleId : 'ak27',
+  utilityId: UTILITY_IDS.includes(saved.utilityId) ? saved.utilityId : 'medkit',
+  slot: ['gun1', 'gun2', 'melee', 'utility', 'bomb'].includes(saved.slot) ? saved.slot : 'gun1',
+  ammo: Object.fromEntries(Object.entries(GUN_DEFAULTS).map(([gunId, defaults]) => [gunId, {
+    mag: Math.min(defaults.mag, Math.max(0, Number(saved.ammo?.[gunId]?.mag ?? defaults.mag))) || 0,
+    reserve: Math.max(0, Number(saved.ammo?.[gunId]?.reserve ?? defaults.reserve)) || 0,
+  }])),
 };
 profile.maxHealth = Math.max(100, profile.maxHealth);
 profile.health = Math.min(profile.maxHealth, profile.health);
@@ -324,6 +340,15 @@ parachute.position.y = 3.6;
 parachute.visible = false;
 localRoot.add(parachute);
 
+const abilityRing = new THREE.Mesh(
+  new THREE.TorusGeometry(0.95, 0.06, 10, 32),
+  new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 }),
+);
+abilityRing.rotation.x = -Math.PI / 2;
+abilityRing.position.y = 0.18;
+abilityRing.visible = false;
+localRoot.add(abilityRing);
+
 const others = [];
 let roomSize = 1;
 let fightOpen = false;
@@ -343,7 +368,14 @@ let lastStateSent = 0;
 const bombs = [];
 const tracers = [];
 const activeFlashes = [];
-const SLOTS = ['pistol', 'ak27', 'melee', 'medkit', 'bomb'];
+const SLOTS = ['gun1', 'gun2', 'melee', 'utility', 'bomb'];
+const WEAPON_TABS = [
+  { id: 'pistols', label: '🔫 Armitas' },
+  { id: 'rifles', label: '🔥 Armas' },
+  { id: 'melee', label: '👊 Cosas de Golpear' },
+];
+const abilityState = { activeId: null, endsAt: 0, readyAt: 0, data: {} };
+const visualEffects = [];
 let attackHeld = false;
 let fallPeakY = 65;
 let parachuteActive = false;
@@ -351,6 +383,9 @@ let openShopKind = null;
 let nextShotAt = 0;
 let reloading = false;
 let reloadDoneAt = 0;
+let weaponTab = 'pistols';
+let energyUntil = 0;
+let safeFall = false;
 
 const ui = {
   room: document.querySelector('#room-count'),
@@ -361,6 +396,8 @@ const ui = {
   kills: document.querySelector('#kills'),
   medkits: document.querySelector('#medkits'),
   bombs: document.querySelector('#bombs'),
+  shield: document.querySelector('#shield'),
+  ability: document.querySelector('#ability'),
   rebirths: document.querySelector('#rebirths'),
   rebirth: document.querySelector('#rebirth'),
   zone: document.querySelector('#zone'),
@@ -368,6 +405,7 @@ const ui = {
   ammo: document.querySelector('#ammo'),
   shopModal: document.querySelector('#shop-modal'),
   shopTitle: document.querySelector('#shop-title'),
+  shopTabs: document.querySelector('#shop-tabs'),
   shopItems: document.querySelector('#shop-items'),
   shopClose: document.querySelector('#shop-close'),
   training: document.querySelector('#training'),
@@ -400,7 +438,7 @@ function persist() {
 
 function openShop(kind) {
   openShopKind = kind;
-  ui.shopTitle.textContent = kind === 'guns' ? '🏪 Armería' : '🎒 Botiquines y Bombas';
+  ui.shopTitle.textContent = kind === 'guns' ? '🏪 Armería' : kind === 'abilities' ? '⚡ Tienda de Habilidades' : '🎒 Botiquines y Bombas';
   renderShopList();
   ui.shopModal.hidden = false;
   if (document.pointerLockElement) document.exitPointerLock();
@@ -424,12 +462,83 @@ function buyAmmo(gunId, amount, price) {
   showToast(`Munición +${amount} (reserva: ${profile.ammo[gunId].reserve}).`);
 }
 
+function buyWeapon(entry, owned, killsLocked) {
+  if (killsLocked) {
+    showToast(`🔒 Necesitas ${entry.requiredKills.toLocaleString('es-ES')} kills para la ${entry.name}.`);
+    return;
+  }
+  if (!owned) {
+    if (profile.money < entry.price) {
+      showToast('No tienes suficiente dinero.');
+      return;
+    }
+    profile.money -= entry.price;
+    profile.ownedWeapons.push(entry.id);
+    const defaults = GUN_DEFAULTS[entry.id];
+    if (defaults) profile.ammo[entry.id] = { mag: defaults.mag, reserve: defaults.reserve };
+  }
+  if (entry.type === 'gun') {
+    if (entry.category === 'pistols') {
+      profile.pistolId = entry.id;
+      profile.slot = 'gun1';
+    } else {
+      profile.rifleId = entry.id;
+      profile.slot = 'gun2';
+    }
+  } else {
+    profile.weaponId = entry.id;
+    profile.slot = 'melee';
+  }
+  persist();
+  updateHeldMesh();
+  refreshHud();
+  renderShopList();
+  showToast(`${entry.name} equipado.`);
+}
+
+function buyAbility(ability) {
+  if (ability.price && profile.money < ability.price) {
+    showToast('No tienes suficiente dinero.');
+    return;
+  }
+  if (ability.price) profile.money -= ability.price;
+  profile.abilities[ability.id] = 1;
+  profile.equippedAbility = ability.id;
+  abilityState.readyAt = 0;
+  persist();
+  refreshHud();
+  renderShopList();
+  showToast(`${ability.name} comprada y equipada en [Q] (3.0s).`);
+}
+
+function equipAbility(ability) {
+  profile.equippedAbility = ability.id;
+  persist();
+  refreshHud();
+  renderShopList();
+  showToast(`${ability.name} equipada en [Q].`);
+}
+
+function upgradeAbility(ability, level, cost) {
+  if (profile.money < cost) {
+    showToast('No tienes suficiente dinero.');
+    return;
+  }
+  profile.money -= cost;
+  profile.abilities[ability.id] = level + 1;
+  persist();
+  refreshHud();
+  renderShopList();
+  showToast(`${ability.name} mejorada a Nv${level + 1} (${(abilityDuration(level + 1) / 1000).toFixed(1)}s).`);
+}
+
 function renderShopList() {
   ui.shopItems.replaceChildren();
   if (!openShopKind) return;
-  const addRow = (labelText, buttonLabel, onClick) => {
+  const addRow = (labelText, buttonLabel, onClick, rowStyle) => {
     const row = document.createElement('div');
     row.className = 'catalog-item';
+    if (rowStyle) Object.assign(row.style, rowStyle);
     const label = document.createElement('span');
     label.textContent = labelText;
     const button = document.createElement('button');
@@ -437,53 +546,93 @@ function renderShopList() {
     button.addEventListener('click', onClick);
     row.append(label, button);
     ui.shopItems.append(row);
+    return row;
   };
   if (openShopKind === 'guns') {
-    for (const entry of WEAPONS) {
+    ui.shopTabs.replaceChildren();
+    for (const tab of WEAPON_TABS) {
+      const tabButton = document.createElement('button');
+      tabButton.textContent = tab.label;
+      tabButton.className = 'shop-tab';
+      if (weaponTab === tab.id) tabButton.classList.add('active');
+      tabButton.addEventListener('click', () => {
+        weaponTab = tab.id;
+        renderShopList();
+      });
+      ui.shopTabs.append(tabButton);
+    }
+    for (const entry of WEAPONS.filter((weapon) => weapon.category === weaponTab)) {
       const owned = profile.ownedWeapons.includes(entry.id);
-      const selected = entry.type === 'gun' ? profile.slot === entry.id : profile.weaponId === entry.id;
-      addRow(`${entry.name} · ${entry.price ? `$${entry.price}` : 'Gratis'}`, selected ? 'Equipado' : owned ? 'Equipar' : 'Comprar', () => {
-        if (!owned) {
-          if (profile.money < entry.price) {
-            showToast('No tienes suficiente dinero.');
-            return;
-          }
-          profile.money -= entry.price;
-          profile.ownedWeapons.push(entry.id);
-        }
-        if (entry.type === 'gun') selectSlot(entry.id);
-        else {
-          profile.weaponId = entry.id;
-          profile.slot = 'melee';
-        }
-        persist();
-        updateHeldMesh();
-        refreshHud();
-        renderShopList();
-        showToast(`${entry.name} equipado.`);
-      });
+      const equipped = entry.category === 'pistols'
+        ? profile.pistolId === entry.id
+        : entry.category === 'rifles' ? profile.rifleId === entry.id : profile.weaponId === entry.id;
+      const killsLocked = Boolean(entry.requiredKills) && profile.kills < entry.requiredKills;
+      const priceLabel = entry.requiredKills
+        ? `⚔️ ${entry.requiredKills.toLocaleString('es-ES')} Kills + $${entry.price.toLocaleString('es-ES')}`
+        : entry.price ? `$${entry.price.toLocaleString('es-ES')}` : 'Gratis';
+      addRow(`${entry.name} · ${priceLabel}${killsLocked ? ' · 🔒' : ''}`, equipped ? 'Equipado' : owned ? 'Equipar' : 'Comprar', () => buyWeapon(entry, owned, killsLocked));
     }
-    for (const entry of ITEMS.filter((item) => item.type === 'belt')) {
-      const owned = profile.ownedItems.includes(entry.id);
-      const selected = profile.itemId === entry.id;
-      addRow(`${entry.name} · ${entry.price ? `$${entry.price}` : 'Gratis'}`, selected ? 'Equipado' : owned ? 'Equipar' : 'Comprar', () => {
-        if (!owned) {
-          if (profile.money < entry.price) {
-            showToast('No tienes suficiente dinero.');
-            return;
+    if (weaponTab === 'melee') {
+      for (const entry of ITEMS.filter((item) => item.type === 'belt')) {
+        const owned = profile.ownedItems.includes(entry.id);
+        const selected = profile.itemId === entry.id;
+        addRow(`${entry.name} · ${entry.price ? `$${entry.price.toLocaleString('es-ES')}` : 'Gratis'}`, selected ? 'Equipado' : owned ? 'Equipar' : 'Comprar', () => {
+          if (!owned) {
+            if (profile.money < entry.price) {
+              showToast('No tienes suficiente dinero.');
+              return;
+            }
+            profile.money -= entry.price;
+            profile.ownedItems.push(entry.id);
           }
-          profile.money -= entry.price;
-          profile.ownedItems.push(entry.id);
-        }
-        profile.itemId = entry.id;
-        persist();
-        refreshHud();
-        renderShopList();
-        showToast(`${entry.name} equipado.`);
-      });
+          profile.itemId = entry.id;
+          persist();
+          refreshHud();
+          renderShopList();
+          showToast(`${entry.name} equipado.`);
+        });
+      }
+    } else {
+      addRow('🔩 Munición de Pistola (+36) · $60', 'Comprar', () => buyAmmo('pistol', 36, 60));
+      addRow('🔩 Munición de Revólver (+24) · $100', 'Comprar', () => buyAmmo('revolver', 24, 100));
+      addRow('🔩 Munición de Pistolas Duales (+72) · $130', 'Comprar', () => buyAmmo('duals', 72, 130));
+      addRow('🔩 Munición de AK-27 (+90) · $120', 'Comprar', () => buyAmmo('ak27', 90, 120));
+      addRow('🔩 Munición de Escopeta (+24) · $150', 'Comprar', () => buyAmmo('shotgun', 24, 150));
+      addRow('🔩 Munición de Francotirador (+20) · $200', 'Comprar', () => buyAmmo('sniper', 20, 200));
+      addRow('🔩 Munición de Ametralladora (+200) · $300', 'Comprar', () => buyAmmo('mg', 200, 300));
     }
-    addRow('🔩 Munición de Pistola (+36) · $60', 'Comprar', () => buyAmmo('pistol', 36, 60));
-    addRow('🔩 Munición de AK-27 (+90) · $120', 'Comprar', () => buyAmmo('ak27', 90, 120));
+  } else if (openShopKind === 'abilities') {
+    for (const ability of ABILITIES) {
+      const level = profile.abilities[ability.id] ?? 0;
+      const rarity = RARITY_BY_ID[ability.rarity];
+      const equipped = profile.equippedAbility === ability.id;
+      const priceLabel = ability.price ? `$${ability.price.toLocaleString('es-ES')}` : 'Gratis';
+      const row = addRow(
+        level
+          ? `${ability.name} · ${rarity.name} · Nv${level} · ${(abilityDuration(level) / 1000).toFixed(1)}s`
+          : `${ability.name} · ${rarity.name} · ${priceLabel} · ${ability.cooldown / 1000}s CD`,
+        level === 0 ? 'Comprar' : equipped ? 'Equipada [Q]' : 'Equipar',
+        () => (level === 0 ? buyAbility(ability) : equipAbility(ability)),
+        { borderColor: rarity.color },
+      );
+      const actions = document.createElement('span');
+      actions.className = 'ability-actions';
+      if (level >= 1) {
+        if (level < MAX_LEVEL) {
+          const cost = upgradeCost(ability, level);
+          const upgradeButton = document.createElement('button');
+          upgradeButton.textContent = `⬆️ Mejorar (+1s) · $${cost.toLocaleString('es-ES')}`;
+          upgradeButton.addEventListener('click', () => upgradeAbility(ability, level, cost));
+          actions.append(upgradeButton);
+        } else {
+          const maxLabel = document.createElement('span');
+          maxLabel.textContent = '⬆️ MÁX 7s';
+          maxLabel.className = 'ability-max';
+          actions.append(maxLabel);
+        }
+      }
+      row.append(actions);
+    }
   } else {
     for (const entry of ITEMS.filter((item) => item.type === 'tactic')) {
       addRow(`${entry.name} · x${profile.supplies[entry.id] ?? 0} · $${entry.price}`, 'Comprar +1', () => {
@@ -502,8 +651,25 @@ function renderShopList() {
   }
 }
 
+function currentGun() {
+  if (profile.slot === 'gun1') return WEAPON_BY_ID[profile.pistolId] ?? null;
+  if (profile.slot === 'gun2') return WEAPON_BY_ID[profile.rifleId] ?? null;
+  return null;
+}
+
 function selectSlot(slotId) {
-  if (!SLOTS.includes(slotId) || profile.slot === slotId) return;
+  if (!SLOTS.includes(slotId)) return;
+  if (profile.slot === slotId) {
+    if (slotId === 'utility') {
+      const next = UTILITY_IDS[(UTILITY_IDS.indexOf(profile.utilityId) + 1) % UTILITY_IDS.length];
+      profile.utilityId = next;
+      persist();
+      updateHeldMesh();
+      refreshHud();
+      showToast(`Ítem: ${ITEM_BY_ID[next].name}`);
+    }
+    return;
+  }
   profile.slot = slotId;
   persist();
   updateHeldMesh();
@@ -511,17 +677,19 @@ function selectSlot(slotId) {
 }
 
 function updateHeldMesh() {
-  if (profile.slot === 'pistol' || profile.slot === 'ak27') {
-    vision.rig.setWeapon(WEAPON_BY_ID[profile.slot].createMesh());
+  const gun = currentGun();
+  if (gun) {
+    vision.rig.setWeapon(gun.createMesh());
   } else if (profile.slot === 'melee') {
-    vision.rig.setWeapon(profile.weaponId === 'fists' ? null : currentWeapon().createMesh());
+    vision.rig.setWeapon(profile.weaponId === 'fists' ? null : WEAPON_BY_ID[profile.weaponId].createMesh());
+  } else if (profile.slot === 'utility') {
+    vision.rig.setWeapon(ITEM_BY_ID[profile.utilityId].createMesh());
   } else {
-    vision.rig.setWeapon(ITEM_BY_ID[profile.slot].createMesh());
+    vision.rig.setWeapon(ITEM_BY_ID.bomb.createMesh());
   }
 }
 
 function refreshHud() {
-  const weapon = currentWeapon();
   const roomLabel = `${roomSize}/16`;
   ui.room.textContent = roomLabel;
   ui.status.textContent = fightOpen
@@ -533,18 +701,22 @@ function refreshHud() {
   ui.kills.textContent = profile.kills;
   ui.medkits.textContent = profile.supplies.medkit ?? 0;
   ui.bombs.textContent = profile.supplies.bomb ?? 0;
+  ui.shield.textContent = profile.shield ?? 0;
   ui.rebirths.textContent = profile.rebirths;
   ui.zone.textContent = zone === 'sky' ? 'Lobby en el Cielo · y = 65' : 'Pueblo-Ciudad · y = 0';
-  const gunAmmo = profile.slot === 'pistol' || profile.slot === 'ak27' ? profile.ammo[profile.slot] : null;
+  const gun = currentGun();
+  const gunAmmo = gun ? profile.ammo[gun.id] : null;
   ui.ammo.textContent = gunAmmo ? `${gunAmmo.mag} / ${gunAmmo.reserve}` : '—';
-  const slotNames = { pistol: '🔫 Pistola', ak27: '🔥 AK-27', medkit: '🩹 Botiquín', bomb: '💣 Bomba' };
-  let weaponText = profile.slot === 'melee' ? weapon.name : slotNames[profile.slot];
-  if (gunAmmo) weaponText += ` · ${gunAmmo.mag}/${gunAmmo.reserve}`;
-  if (profile.slot === 'melee') weaponText += ` · ${ITEMS.find((item) => item.id === profile.itemId)?.name ?? ''}`;
+  let weaponText;
+  if (gun) weaponText = `${gun.name} · ${gunAmmo.mag}/${gunAmmo.reserve}`;
+  else if (profile.slot === 'melee') weaponText = `${WEAPON_BY_ID[profile.weaponId].name} · ${ITEMS.find((item) => item.id === profile.itemId)?.name ?? ''}`;
+  else if (profile.slot === 'utility') weaponText = `${ITEM_BY_ID[profile.utilityId].name} · click para usar`;
+  else weaponText = '💣 Bomba · click para lanzar';
   ui.weapon.textContent = weaponText;
   ui.training.hidden = zone !== 'sky';
   ui.portal.hidden = zone !== 'sky' || (!fightOpen && !practiceMode);
   ui.rebirth.disabled = profile.money < 1500;
+  refreshAbilityHud();
 }
 
 function addBot(index, position, practice = false) {
@@ -651,27 +823,32 @@ function meleeAttack() {
   vision.rig.play('attack', now);
   const target = nearestOpponent(weapon.reach + belt.reach);
   if (!target || zone !== 'town') return;
-  target.opponent.health -= effectiveDamage();
+  let damage = effectiveDamage();
+  if (abilityActive('fury')) damage = Math.round(damage * 1.5);
+  if (abilityActive('godmode')) damage *= 2;
+  target.opponent.health -= damage;
   if (target.opponent.health <= 0) {
     defeatOpponent(target.opponent, now);
     showToast('¡Victoria! +$100');
     refreshHud();
   } else {
-    showToast(`Golpe: ${effectiveDamage()} de daño`);
+    if (abilityActive('vampire')) healPlayer(Math.round(damage * 0.5));
+    showToast(`Golpe: ${damage} de daño`);
   }
 }
 
 function attack() {
-  if (profile.slot === 'pistol' || profile.slot === 'ak27') {
-    shoot(WEAPON_BY_ID[profile.slot]);
+  const gun = currentGun();
+  if (gun) {
+    shoot(gun);
     return;
   }
-  if (profile.slot === 'medkit') {
-    useMedkit();
+  if (profile.slot === 'utility') {
+    useUtility(profile.utilityId);
     return;
   }
   if (profile.slot === 'bomb') {
-    throwBomb();
+    useUtility('bomb');
     return;
   }
   meleeAttack();
@@ -699,43 +876,75 @@ function shoot(gun) {
   ammo.mag -= 1;
   vision.rig.play('attack', now);
   const origin = camera.getWorldPosition(new THREE.Vector3());
-  const direction = camera.getWorldDirection(new THREE.Vector3());
-  const ray = new THREE.Ray(origin, direction);
-  let target = null;
-  let hitDistance = gun.range;
-  for (const opponent of others) {
-    if (!opponent.alive) continue;
-    const center = opponent.root.position.clone();
-    center.y += 1.1;
-    if (ray.distanceToPoint(center) > 0.62) continue;
-    const along = center.sub(origin).dot(direction);
-    if (along > 0 && along < hitDistance) {
-      target = opponent;
-      hitDistance = along;
-    }
-  }
+  const baseDirection = camera.getWorldDirection(new THREE.Vector3());
   const flashMesh = vision.rig.weapon?.userData.flash;
   const start = flashMesh ? flashMesh.getWorldPosition(new THREE.Vector3()) : origin;
   if (flashMesh) {
     flashMesh.visible = true;
     activeFlashes.push({ mesh: flashMesh, until: now + 60 });
   }
-  spawnTracer(start, origin.clone().addScaledVector(direction, hitDistance));
-  if (target) {
-    const damage = Math.round(gun.damage * (1 + profile.rebirths * 0.2));
+  const pellets = gun.pellets ?? 1;
+  const damageByTarget = new Map();
+  for (let pellet = 0; pellet < pellets; pellet += 1) {
+    const direction = baseDirection.clone();
+    if (gun.spread && pellet > 0) {
+      direction.x += (Math.random() - 0.5) * gun.spread * 2;
+      direction.y += (Math.random() - 0.5) * gun.spread * 2;
+      direction.z += (Math.random() - 0.5) * gun.spread * 2;
+      direction.normalize();
+    }
+    const ray = new THREE.Ray(origin, direction);
+    let target = null;
+    let hitDistance = gun.range;
+    for (const opponent of others) {
+      if (!opponent.alive) continue;
+      const center = opponent.root.position.clone();
+      center.y += 1.1;
+      if (ray.distanceToPoint(center) > 0.62) continue;
+      const along = center.sub(origin).dot(direction);
+      if (along > 0 && along < hitDistance) {
+        target = opponent;
+        hitDistance = along;
+      }
+    }
+    spawnTracer(start, origin.clone().addScaledVector(direction, hitDistance));
+    if (!target) continue;
+    let damage = Math.round(gun.damage * (1 + profile.rebirths * 0.2));
+    if (abilityActive('fury')) damage = Math.round(damage * 1.5);
+    if (abilityActive('godmode')) damage *= 2;
+    damageByTarget.set(target, (damageByTarget.get(target) ?? 0) + damage);
+  }
+  for (const [target, damage] of damageByTarget) {
     target.health -= damage;
+    if (abilityActive('vampire')) healPlayer(Math.round(damage * 0.5));
     if (target.health <= 0) {
       defeatOpponent(target, now);
       showToast('¡Baja! +$100');
-    } else {
+    } else if (pellets === 1) {
       showToast(`Impacto: ${damage} de daño`);
+    }
+    if (abilityActive('explosive')) {
+      const boom = new THREE.Mesh(
+        new THREE.SphereGeometry(0.8, 14, 10),
+        new THREE.MeshBasicMaterial({ color: 0xffa53d, transparent: true, opacity: 0.8 }),
+      );
+      boom.position.copy(target.root.position);
+      boom.position.y += 1.1;
+      addEffect(boom, 380, 2.6);
+      for (const opponent of others) {
+        if (!opponent.alive || opponent === target) continue;
+        if (Math.hypot(opponent.root.position.x - target.root.position.x, opponent.root.position.z - target.root.position.z) <= 3) {
+          opponent.health -= 25;
+          if (opponent.health <= 0) defeatOpponent(opponent, now);
+        }
+      }
     }
   }
   refreshHud();
 }
 
 function reload() {
-  const gun = profile.slot === 'pistol' || profile.slot === 'ak27' ? WEAPON_BY_ID[profile.slot] : null;
+  const gun = currentGun();
   if (!gun || reloading) return;
   const ammo = profile.ammo[gun.id];
   if (ammo.mag >= gun.mag || ammo.reserve <= 0) return;
@@ -750,8 +959,22 @@ function respawn() {
   changeZone('sky');
 }
 
+function healPlayer(amount) {
+  profile.health = Math.min(profile.maxHealth, profile.health + amount);
+}
+
 function takeDamage(amount) {
+  if (abilityActive('godmode')) {
+    refreshHud();
+    return;
+  }
+  if (abilityActive('guard')) amount *= 0.2;
   if (blocking) amount *= 0.35;
+  if (profile.shield > 0) {
+    const absorbed = Math.min(profile.shield, amount);
+    profile.shield -= absorbed;
+    amount -= absorbed;
+  }
   profile.health = Math.max(0, profile.health - amount);
   if (profile.health <= 0) respawn();
   refreshHud();
@@ -766,30 +989,262 @@ function defeatOpponent(opponent, now) {
   persist();
 }
 
-function useMedkit() {
-  if ((profile.supplies.medkit ?? 0) <= 0) {
-    showToast('No tienes botiquines. Cómpralos en la armería.');
+function useUtility(itemId) {
+  const item = ITEM_BY_ID[itemId];
+  if (!item) return;
+  if ((profile.supplies[itemId] ?? 0) <= 0) {
+    showToast(`No tienes ${item.name}. Cómpralo en la tienda de ítems.`);
     return;
   }
-  if (profile.health >= profile.maxHealth) {
+  if (itemId === 'bomb') {
+    profile.supplies.bomb -= 1;
+    persist();
+    refreshHud();
+    throwBomb();
+    return;
+  }
+  if (item.heal && profile.health >= profile.maxHealth) {
     showToast('Ya tienes la salud completa.');
     return;
   }
-  profile.supplies.medkit -= 1;
-  profile.health = Math.min(profile.maxHealth, profile.health + Math.round(profile.maxHealth * (ITEM_BY_ID.medkit.heal ?? 0.5)));
+  profile.supplies[itemId] -= 1;
+  persist();
+  vision.rig.play('attack');
+  if (item.shield) {
+    profile.shield = Math.min(100, profile.shield + item.shield);
+    showToast(`${item.name}: escudo ${profile.shield}.`);
+  } else if (item.speedBoost) {
+    energyUntil = performance.now() + item.speedBoost * 1000;
+    showToast(`⚡ Energía: +35% de velocidad por ${item.speedBoost}s.`);
+  } else if (item.heal) {
+    healPlayer(Math.round(profile.maxHealth * item.heal));
+    showToast(`${item.name} usado: ${Math.ceil(profile.health)} / ${profile.maxHealth} HP.`);
+  }
+  refreshHud();
+}
+
+function abilityActive(id, now = performance.now()) {
+  return abilityState.activeId === id && now < abilityState.endsAt;
+}
+
+function addEffect(mesh, life, growScale = 1) {
+  scene.add(mesh);
+  visualEffects.push({ mesh, expires: performance.now() + life, growScale });
+}
+
+function forwardVector() {
+  return new THREE.Vector3(-Math.sin(vision.yaw), 0, -Math.cos(vision.yaw));
+}
+
+function damageOpponent(opponent, damage, now) {
+  opponent.health -= damage;
+  if (opponent.health <= 0) {
+    defeatOpponent(opponent, now);
+    showToast('¡Baja! +$100');
+  }
+}
+
+function activateAbility() {
+  const now = performance.now();
+  const ability = profile.equippedAbility ? ABILITY_BY_ID[profile.equippedAbility] : null;
+  if (!ability) {
+    showToast('No tienes habilidad equipada: cómprala en ⚡ Tienda de Habilidades.');
+    return;
+  }
+  if (abilityState.activeId) {
+    showToast('Tu habilidad ya está activa.');
+    return;
+  }
+  if (now < abilityState.readyAt) {
+    showToast(`⏳ Habilidad lista en ${Math.ceil((abilityState.readyAt - now) / 1000)}s.`);
+    return;
+  }
+  if (!profile.abilities[ability.id]) {
+    showToast('Primero compra la habilidad en la tienda.');
+    return;
+  }
+  abilityState.activeId = ability.id;
+  abilityState.data = {};
+  abilityState.endsAt = now + abilityDuration(profile.abilities[ability.id]);
+  abilityState.readyAt = abilityState.endsAt + ability.cooldown;
+  abilityRing.material.color.set(RARITY_BY_ID[ability.rarity].color);
+  abilityRing.visible = true;
+  applyAbilityStart(ability, now);
   persist();
   refreshHud();
-  showToast(`🩹 Botiquín usado: ${Math.ceil(profile.health)} / ${profile.maxHealth} HP.`);
+}
+
+function applyAbilityStart(ability, now) {
+  const endsAt = abilityState.endsAt;
+  switch (ability.id) {
+    case 'dash': {
+      const move = forwardVector().multiplyScalar(7);
+      localRoot.position.add(move);
+      localRoot.position.x = THREE.MathUtils.clamp(localRoot.position.x, -90, 90);
+      localRoot.position.z = THREE.MathUtils.clamp(localRoot.position.z, -90, 90);
+      showToast('💨 ¡Embestida!');
+      for (const opponent of others) {
+        if (!opponent.alive) continue;
+        if (Math.hypot(opponent.root.position.x - localRoot.position.x, opponent.root.position.z - localRoot.position.z) <= 2.4) {
+          damageOpponent(opponent, 25, now);
+        }
+      }
+      break;
+    }
+    case 'quake': {
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(1, 0.14, 10, 32),
+        new THREE.MeshBasicMaterial({ color: 0xffc46b, transparent: true, opacity: 0.9 }),
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(localRoot.position.x, 0.25, localRoot.position.z);
+      addEffect(ring, 600, 8);
+      for (const opponent of others) {
+        if (!opponent.alive) continue;
+        const dx = opponent.root.position.x - localRoot.position.x;
+        const dz = opponent.root.position.z - localRoot.position.z;
+        const distance = Math.hypot(dx, dz);
+        if (distance <= 8) {
+          damageOpponent(opponent, 30, now);
+          opponent.root.position.x += dx / (distance || 1) * 4;
+          opponent.root.position.z += dz / (distance || 1) * 4;
+        }
+      }
+      showToast('⚡ ¡Onda Sísmica!');
+      break;
+    }
+    case 'smoke': {
+      const cloud = new THREE.Mesh(
+        new THREE.SphereGeometry(3.2, 14, 10),
+        new THREE.MeshBasicMaterial({ color: 0x9aa1a8, transparent: true, opacity: 0.55 }),
+      );
+      cloud.position.set(localRoot.position.x, 1.4, localRoot.position.z);
+      addEffect(cloud, abilityDuration(profile.abilities[ability.id]) + 400);
+      abilityState.data.smokePos = { x: cloud.position.x, z: cloud.position.z };
+      showToast('💨 Bomba de Humo: los bots se confunden.');
+      break;
+    }
+    case 'grapple': {
+      const direction = camera.getWorldDirection(new THREE.Vector3());
+      const target = localRoot.position.clone().addScaledVector(direction, 24);
+      target.x = THREE.MathUtils.clamp(target.x, -90, 90);
+      target.z = THREE.MathUtils.clamp(target.z, -90, 90);
+      target.y = zone === 'town' ? Math.max(floorAt(target.x, target.z), target.y - 6) : 65;
+      spawnTracer(camera.getWorldPosition(new THREE.Vector3()), localRoot.position.clone().setY(localRoot.position.y + 1.4));
+      localRoot.position.copy(target);
+      safeFall = true;
+      showToast('🧲 ¡Gancho de Cuerda!');
+      break;
+    }
+    case 'paralyze': {
+      const nearest = others
+        .filter((opponent) => opponent.alive
+          && Math.hypot(opponent.root.position.x - localRoot.position.x, opponent.root.position.z - localRoot.position.z) <= 15)
+        .sort((a, b) => Math.hypot(a.root.position.x - localRoot.position.x, a.root.position.z - localRoot.position.z)
+          - Math.hypot(b.root.position.x - localRoot.position.x, b.root.position.z - localRoot.position.z))[0];
+      if (nearest) {
+        nearest.stunnedUntil = endsAt;
+        damageOpponent(nearest, 25, now);
+        spawnTracer(localRoot.position.clone().setY(localRoot.position.y + 1.5), nearest.root.position.clone().setY(nearest.root.position.y + 1.2));
+      }
+      showToast('⚡ Relámpago Paralizante.');
+      break;
+    }
+    case 'decoy': {
+      const decoy = createAvatar(0x7ec8ff);
+      decoy.root.position.copy(localRoot.position);
+      decoy.root.position.y = floorAt(localRoot.position.x, localRoot.position.z);
+      scene.add(decoy.root);
+      abilityState.data.decoy = decoy.root;
+      showToast('🪞 Clon Señuelo activo.');
+      break;
+    }
+    case 'rocket': {
+      verticalVelocity = 16;
+      grounded = false;
+      safeFall = true;
+      fallPeakY = Math.max(fallPeakY, localRoot.position.y);
+      showToast('🚀 ¡Salto Cohete!');
+      break;
+    }
+    case 'vortex': {
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(2, 0.12, 10, 32),
+        new THREE.MeshBasicMaterial({ color: 0x9b6bff, transparent: true, opacity: 0.9 }),
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(localRoot.position.x, 0.35, localRoot.position.z);
+      addEffect(ring, 700, 3);
+      for (const opponent of others) {
+        if (!opponent.alive) continue;
+        const dx = localRoot.position.x - opponent.root.position.x;
+        const dz = localRoot.position.z - opponent.root.position.z;
+        const distance = Math.hypot(dx, dz);
+        if (distance <= 15) {
+          opponent.root.position.x += dx / (distance || 1) * Math.max(0, distance - 3);
+          opponent.root.position.z += dz / (distance || 1) * Math.max(0, distance - 3);
+        }
+      }
+      showToast('🧲 ¡Vórtice de Atracción!');
+      break;
+    }
+    case 'guard':
+      showToast('🛡️ Guardia Inquebrantable: daño recibido -80%.');
+      break;
+    case 'frost':
+      showToast('❄️ Aura Congelante: los cercanos van lento.');
+      break;
+    case 'vampire':
+      showToast('🩸 Vampiro del Ring: te curas al golpear.');
+      break;
+    case 'fury':
+      showToast('🔥 Furia de Campeón: +50% de daño.');
+      break;
+    case 'ghost':
+      showToast('👻 Paso Fantasma: los bots no te ven.');
+      break;
+    case 'explosive':
+      showToast('🔫 Munición Explosiva: impactos con daño en área.');
+      break;
+    case 'godmode':
+      showToast('👑 Modo Dios del Ring: invencible + doble daño.');
+      break;
+    default:
+      break;
+  }
+}
+
+function updateAbility(now) {
+  if (!abilityState.activeId || now < abilityState.endsAt) return;
+  if (abilityState.data.decoy) scene.remove(abilityState.data.decoy);
+  abilityState.activeId = null;
+  abilityState.data = {};
+  abilityRing.visible = false;
+  refreshHud();
+}
+
+function refreshAbilityHud(now = performance.now()) {
+  if (!ui.ability) return;
+  const ability = profile.equippedAbility ? ABILITY_BY_ID[profile.equippedAbility] : null;
+  if (!ability || !(profile.abilities[ability.id] > 0)) {
+    ui.ability.textContent = '⚡ [Q] —';
+    ui.ability.style.color = '';
+    return;
+  }
+  const rarity = RARITY_BY_ID[ability.rarity];
+  if (abilityActive(ability.id, now)) {
+    ui.ability.textContent = `${ability.name} · ${((abilityState.endsAt - now) / 1000).toFixed(1)}s`;
+    ui.ability.style.color = rarity.color;
+  } else if (now < abilityState.readyAt) {
+    ui.ability.textContent = `⏳ ${Math.ceil((abilityState.readyAt - now) / 1000)}s`;
+    ui.ability.style.color = '#94a3b8';
+  } else {
+    ui.ability.textContent = '⚡ [Q] ✅';
+    ui.ability.style.color = rarity.color;
+  }
 }
 
 function throwBomb() {
-  if ((profile.supplies.bomb ?? 0) <= 0) {
-    showToast('No tienes dinamita. Cómprala en la armería.');
-    return;
-  }
-  profile.supplies.bomb -= 1;
-  persist();
-  refreshHud();
   vision.rig.play('attack');
   const config = ITEM_BY_ID.bomb;
   const yaw = vision.yaw;
@@ -946,13 +1401,14 @@ function setAction(name, active) {
     else touchKeys.delete('parachute');
   }
   if (name === 'slot' && active) selectSlot(SLOTS[(SLOTS.indexOf(profile.slot) + 1) % SLOTS.length]);
+  if (name === 'ability' && active) activateAbility();
 }
 
 const SLOT_KEYS = {
-  Digit1: 'pistol', Numpad1: 'pistol',
-  Digit2: 'ak27', Numpad2: 'ak27',
+  Digit1: 'gun1', Numpad1: 'gun1',
+  Digit2: 'gun2', Numpad2: 'gun2',
   Digit3: 'melee', Numpad3: 'melee',
-  Digit4: 'medkit', Numpad4: 'medkit',
+  Digit4: 'utility', Numpad4: 'utility',
   Digit5: 'bomb', Numpad5: 'bomb',
 };
 
@@ -961,6 +1417,7 @@ document.addEventListener('keydown', (event) => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code)) event.preventDefault();
   if (event.code === 'KeyE' && !event.repeat) interact();
   if (event.code === 'KeyR') reload();
+  if (event.code === 'KeyQ' && !event.repeat) activateAbility();
   if (event.code === 'Escape') closeShop();
   if (SLOT_KEYS[event.code]) selectSlot(SLOT_KEYS[event.code]);
   if (event.code === 'Space' && !event.repeat) setAction('jump', true);
@@ -994,8 +1451,8 @@ for (const button of document.querySelectorAll('[data-action]')) {
 for (const button of document.querySelectorAll('[data-supply]')) {
   button.addEventListener('pointerdown', (event) => {
     event.preventDefault();
-    if (button.dataset.supply === 'medkit') useMedkit();
-    else throwBomb();
+    if (button.dataset.supply === 'medkit') useUtility('medkit');
+    else useUtility('bomb');
   });
 }
 
@@ -1098,14 +1555,24 @@ function updateBots(dt, now) {
       }
       continue;
     }
-    const dx = localRoot.position.x - opponent.root.position.x;
-    const dz = localRoot.position.z - opponent.root.position.z;
+    if (abilityActive('ghost', now)) continue;
+    if (opponent.stunnedUntil > now) continue;
+    if (abilityState.data.smokePos
+      && Math.hypot(opponent.root.position.x - abilityState.data.smokePos.x, opponent.root.position.z - abilityState.data.smokePos.z) < 8) continue;
+    let dx = localRoot.position.x - opponent.root.position.x;
+    let dz = localRoot.position.z - opponent.root.position.z;
+    if (abilityState.data.decoy) {
+      dx = abilityState.data.decoy.position.x - opponent.root.position.x;
+      dz = abilityState.data.decoy.position.z - opponent.root.position.z;
+    }
     const distance = Math.hypot(dx, dz);
+    let botSpeed = 1.8;
+    if (abilityActive('frost', now) && distance <= 6) botSpeed *= 0.3;
     if (distance > 1.65) {
-      opponent.root.position.x += dx / distance * dt * 1.8;
-      opponent.root.position.z += dz / distance * dt * 1.8;
+      opponent.root.position.x += dx / distance * dt * botSpeed;
+      opponent.root.position.z += dz / distance * dt * botSpeed;
       opponent.root.rotation.y = Math.atan2(dx, dz);
-    } else if (now > opponent.nextAttack) {
+    } else if (!abilityState.data.decoy && now > opponent.nextAttack) {
       opponent.nextAttack = now + 1400;
       takeDamage(opponent.damage);
     }
@@ -1122,7 +1589,7 @@ function animate() {
   const movingRight = keys.has('KeyD') || keys.has('ArrowRight') || touchKeys.has('right');
   const forward = Number(movingForward) - Number(movingBack);
   const sideways = Number(movingRight) - Number(movingLeft);
-  const speed = keys.has('ShiftLeft') ? 8 : 5.5;
+  const speed = (keys.has('ShiftLeft') ? 8 : 5.5) * (now < energyUntil ? 1.35 : 1) * (abilityActive('godmode', now) ? 1.25 : 1);
   const length = Math.hypot(forward, sideways) || 1;
   const yaw = vision.yaw;
   localRoot.position.x += (-Math.sin(yaw) * forward + Math.cos(yaw) * sideways) / length * speed * dt;
@@ -1147,12 +1614,13 @@ function animate() {
         grounded = true;
         parachute.visible = false;
         fallPeakY = ground;
-        if (fallDistance > 14 && !parachuteActive) {
+        if (fallDistance > 14 && !parachuteActive && !safeFall) {
           profile.health = 0;
           persist();
           changeZone('sky');
           showToast('💥 ¡Te rompiste las patas al caer sin paracaídas!');
         }
+        safeFall = false;
       }
     } else {
       localRoot.position.y = ground;
@@ -1183,15 +1651,19 @@ function animate() {
   vision.rig.update(now);
   updateBots(dt, now);
   updateBombs(dt, now);
+  updateAbility(now);
+  refreshAbilityHud(now);
   jumpRing.scale.setScalar(1 + Math.sin(now / 300) * 0.04);
+  if (abilityRing.visible) abilityRing.rotation.z += dt * 1.5;
   if (zone === 'sky' && localRoot.position.y > 65.2 && localRoot.position.y < 69
     && Math.hypot(localRoot.position.x - jumpRing.position.x, localRoot.position.z - jumpRing.position.z) < 1.6) {
     launchToTown();
   }
-  if (attackHeld && profile.slot === 'ak27') shoot(WEAPON_BY_ID.ak27);
+  const autoGun = currentGun();
+  if (attackHeld && autoGun?.auto) shoot(autoGun);
   if (reloading && now >= reloadDoneAt) {
     reloading = false;
-    const gun = WEAPON_BY_ID[profile.slot];
+    const gun = autoGun;
     if (gun?.type === 'gun') {
       const ammo = profile.ammo[gun.id];
       const taken = Math.min(gun.mag - ammo.mag, ammo.reserve);
@@ -1217,6 +1689,18 @@ function animate() {
       tracers.splice(index, 1);
     } else {
       tracer.line.material.opacity = Math.max(0, (tracer.expires - now) / 90) * 0.9;
+    }
+  }
+  for (let index = visualEffects.length - 1; index >= 0; index -= 1) {
+    const effect = visualEffects[index];
+    if (now >= effect.expires) {
+      scene.remove(effect.mesh);
+      effect.mesh.geometry.dispose();
+      effect.mesh.material.dispose();
+      visualEffects.splice(index, 1);
+    } else {
+      if (effect.growScale > 1) effect.mesh.scale.addScalar((effect.growScale - 1) * dt * 4);
+      if (effect.mesh.material.transparent) effect.mesh.material.opacity = Math.max(0, effect.mesh.material.opacity - dt * 1.4);
     }
   }
   if (now - lastStateSent > 100) {
