@@ -175,6 +175,9 @@ export function createFirstPersonRig(camera, palette = null) {
     ads: 0,
     bob: 0,
     move: 0,
+    crouch: 0,
+    air: 0,
+    dashLean: 0,
     swayX: 0,
     swayY: 0,
     twoHanded: false,
@@ -280,7 +283,7 @@ export function createFirstPersonRig(camera, palette = null) {
       }
       const animNow = this.stepClock;
       const elapsed = Math.max(0, (animNow - this.actionStarted) / 1000);
-      const fadeDurations = { block: 0.16, shoot: 0.16, equip: 0.35, attack: 0.3, land: 0.28, throw: 0.5, heal: 1.05, detonate: 0.4 };
+      const fadeDurations = { block: 0.16, shoot: 0.16, equip: 0.35, attack: 0.3, land: 0.28, throw: 0.5, heal: 1.05, detonate: 0.4, inspect: 0.4, celebrate: 0.35 };
       const rawFade = Math.max(0, 1 - elapsed / (fadeDurations[this.action] ?? 0.3));
       const rawKick = this.action === 'shoot' && rawFade > 0
         ? Math.sin(Math.min(1, elapsed / 0.12) * Math.PI) : 0;
@@ -310,7 +313,8 @@ export function createFirstPersonRig(camera, palette = null) {
       let boltK = 0;
       const ads = this.ads ?? 0;
       const move = Math.min(this.move ?? 0, 1.6);
-      const walkAmp = Math.min(1, move);
+      const crouchK = this.crouch ?? 0;
+      const walkAmp = Math.min(1, move) * (1 - 0.4 * crouchK);
       const walkPhase = animNow / (move > 1.2 ? 105 : 165);
       if (this.action === 'reload') {
         const tilt = smooth(0, 0.35, elapsed) - smooth(1.15, 1.4, elapsed);
@@ -429,11 +433,33 @@ export function createFirstPersonRig(camera, palette = null) {
         this.leftArm.rotation.z = 0.4 * settle;
         if (this.weapon) this.weapon.rotation.x += 0.55 * settle;
         if (elapsed > 1.8) this.action = 'idle';
+      } else if (this.action === 'inspect') {
+        const hold = smooth(0.08, 0.4, elapsed) * (1 - smooth(1.7, 2.05, elapsed));
+        if (this.weapon && this.weaponBase) {
+          this.weapon.rotation.y = this.weaponBase.rot[1] + 0.95 * hold;
+          this.weapon.rotation.z = this.weaponBase.rot[2] - 0.55 * hold;
+          this.weapon.rotation.x = this.weaponBase.rot[0] + 0.3 * hold;
+          this.weapon.position.x = this.weaponBase.pos[0] - 0.14 * hold;
+          this.weapon.position.z = this.weaponBase.pos[2] + 0.12 * hold;
+        }
+        this.rightArm.rotation.z = -0.45 * hold;
+        this.leftArm.rotation.z = 0.35 * hold;
+        if (elapsed > 2.1) this.action = 'idle';
+      } else if (this.action === 'celebrate') {
+        const lift = smooth(0, 0.25, elapsed) * (1 - smooth(1.1, 1.45, elapsed));
+        const pump = Math.sin(elapsed * 14) * 0.07 * lift;
+        this.rightArm.position.y += 0.32 * lift + pump;
+        this.rightArm.position.z += 0.1 * lift;
+        this.rightArm.rotation.z = -0.95 * lift;
+        this.rightArm.rotation.x = -0.4 * lift;
+        this.leftArm.position.y += 0.1 * lift;
+        this.leftArm.rotation.z = -0.35 * lift;
+        if (elapsed > 1.5) this.action = 'idle';
       } else if (this.action !== 'idle') {
         this.action = 'idle';
       }
 
-      const holdFree = !['block', 'reload', 'attack', 'throw', 'heal', 'detonate'].includes(this.action);
+      const holdFree = !['block', 'reload', 'attack', 'throw', 'heal', 'detonate', 'inspect', 'celebrate'].includes(this.action);
       if (this.weapon && !this.twoHanded && holdFree) {
         this.leftArm.position.set(-0.42, -0.6, -0.28);
         this.leftArm.rotation.set(0.4, 0.15, -0.1);
@@ -446,6 +472,27 @@ export function createFirstPersonRig(camera, palette = null) {
         this.leftArm.rotation.x = 0.9;
         this.rightArm.rotation.z = -0.15;
         this.leftArm.rotation.z = 0.15;
+      }
+
+      if ((this.dashLean ?? 0) !== 0) {
+        const lean = this.dashLean;
+        this.rig.rotation.z += -lean * 0.09;
+        this.rightArm.rotation.z -= 0.3 * lean;
+        this.leftArm.rotation.z -= 0.3 * lean;
+        this.rightArm.position.x += 0.05 * lean;
+        this.dashLean = Math.abs(lean) < 0.01 ? 0 : lean * Math.max(0, 1 - dt * 5);
+      }
+      const airK = this.air ?? 0;
+      if (airK > 0.01) {
+        this.leftArm.position.y += 0.12 * airK;
+        this.rightArm.position.y += 0.08 * airK;
+        this.leftArm.rotation.x -= 0.55 * airK;
+        this.rightArm.rotation.x -= 0.35 * airK;
+      }
+      if (crouchK > 0.01) {
+        this.rig.position.y = -0.16 * crouchK;
+        this.rightArm.position.y -= 0.05 * crouchK;
+        this.leftArm.position.y -= 0.05 * crouchK;
       }
 
       const adsEase = ads * (1 - magDrop * 0.9);

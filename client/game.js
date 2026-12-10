@@ -714,6 +714,7 @@ const HEAL_IDS = ['bandage', 'medkit'];
 const EXPLOSIVE_IDS = ['grenade', 'bomb', 'molotov', 'c4'];
 const savedOwnedWeapons = Array.isArray(saved.ownedWeapons) ? saved.ownedWeapons : [];
 const profile = {
+  gameMode: saved.gameMode === 'teams' ? 'teams' : 'ffa',
   health: Number(saved.health) || 100,
   maxHealth: Number(saved.maxHealth) || 100,
   money: Number(saved.money) || 0,
@@ -789,137 +790,17 @@ const others = [];
 let roomSize = 1;
 let fightOpen = false;
 let practiceMode = false;
+let roundActive = false;
+let roundEndsAt = 0;
+let roundKills = new Map();
+let podiumOpen = false;
+let podiumAutoAt = 0;
+let crouching = false;
+let slideRequestAt = 0;
+let dying = false;
+let deathStartAt = 0;
+const ROUND_DURATION = 240000;
 
-// Círculo táctico de combate: la zona segura se cierra por fases alrededor del Ring.
-const BATTLE_CENTER = { x: 0, z: -25 };
-const BATTLE_PHASES = [
-  { wait: 25000, shrink: 15000, radius: 50 },
-  { wait: 20000, shrink: 14000, radius: 30 },
-  { wait: 16000, shrink: 12000, radius: 16 },
-  { wait: 12000, shrink: 10000, radius: 7 },
-];
-const battleCircle = {
-  index: 0,
-  radius: 80,
-  fromRadius: 80,
-  shrinking: false,
-  phaseEndsAt: 0,
-  lastTick: 0,
-};
-const circleWall = new THREE.Mesh(
-  new THREE.CylinderGeometry(1, 1, 16, 56, 1, true),
-  new THREE.MeshBasicMaterial({ color: 0x59c2ff, transparent: true, opacity: 0.14, side: THREE.DoubleSide, depthWrite: false }),
-);
-const circleFloor = new THREE.Mesh(
-  new THREE.RingGeometry(0.985, 1, 56),
-  new THREE.MeshBasicMaterial({ color: 0x9fe0ff, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }),
-);
-circleFloor.rotation.x = -Math.PI / 2;
-circleWall.position.set(BATTLE_CENTER.x, 8, BATTLE_CENTER.z);
-circleFloor.position.set(BATTLE_CENTER.x, 0.06, BATTLE_CENTER.z);
-circleWall.visible = false;
-circleFloor.visible = false;
-scene.add(circleWall, circleFloor);
-
-function resetBattleCircle(now) {
-  battleCircle.index = 0;
-  battleCircle.radius = 80;
-  battleCircle.fromRadius = 80;
-  battleCircle.shrinking = false;
-  battleCircle.phaseEndsAt = now + BATTLE_PHASES[0].wait;
-  battleCircle.lastTick = 0;
-}
-
-function updateBattleCircle(now) {
-  const active = zone === 'town' && (fightOpen || practiceMode);
-  circleWall.visible = active;
-  circleFloor.visible = active;
-  if (!active) {
-    if (ui.circleInfo) ui.circleInfo.textContent = '';
-    return;
-  }
-  const phase = BATTLE_PHASES[battleCircle.index];
-  if (battleCircle.phaseEndsAt === 0) resetBattleCircle(now);
-  if (battleCircle.phaseEndsAt !== Number.MAX_SAFE_INTEGER && now >= battleCircle.phaseEndsAt) {
-    if (!battleCircle.shrinking) {
-      battleCircle.shrinking = true;
-      battleCircle.fromRadius = battleCircle.radius;
-      battleCircle.phaseEndsAt = now + phase.shrink;
-      sounds.playZoneAlarm();
-      showToast(`\u2b55 \u00a1La zona se est\u00e1 cerrando! Radio ${Math.round(battleCircle.radius)} \u2192 ${phase.radius}.`);
-    } else {
-      battleCircle.radius = phase.radius;
-      battleCircle.shrinking = false;
-      if (battleCircle.index < BATTLE_PHASES.length - 1) {
-        battleCircle.index += 1;
-        battleCircle.phaseEndsAt = now + BATTLE_PHASES[battleCircle.index].wait;
-      } else {
-        battleCircle.phaseEndsAt = Number.MAX_SAFE_INTEGER;
-      }
-    }
-  }
-  if (battleCircle.shrinking) {
-    const t = Math.min(1, 1 - (battleCircle.phaseEndsAt - now) / phase.shrink);
-    battleCircle.radius = battleCircle.fromRadius + (phase.radius - battleCircle.fromRadius) * t;
-  }
-  circleWall.scale.set(battleCircle.radius, 1, battleCircle.radius);
-  circleFloor.scale.setScalar(battleCircle.radius);
-  const distance = Math.hypot(localRoot.position.x - BATTLE_CENTER.x, localRoot.position.z - BATTLE_CENTER.z);
-  const outside = distance > battleCircle.radius;
-  if (outside && now - battleCircle.lastTick >= 1000) {
-    battleCircle.lastTick = now;
-    takeDamage(2 + battleCircle.index * 2, null);
-  }
-  if (ui.circleInfo) {
-    if (outside) {
-      ui.circleInfo.textContent = '\u26a0\ufe0f \u00a1FUERA DE LA ZONA! Entra al c\u00edrculo';
-    } else if (battleCircle.phaseEndsAt === Number.MAX_SAFE_INTEGER) {
-      ui.circleInfo.textContent = `\u2b55 Zona final \u00b7 radio ${Math.round(battleCircle.radius)}`;
-    } else {
-      const secs = Math.max(0, Math.ceil((battleCircle.phaseEndsAt - now) / 1000));
-      ui.circleInfo.textContent = battleCircle.shrinking
-        ? `\u2b55 \u00a1Cerr\u00e1ndose! Radio ${Math.round(battleCircle.radius)} (${secs}s)`
-        : `\u2b55 Zona cierra en ${secs}s \u00b7 radio ${Math.round(battleCircle.radius)}`;
-    }
-    ui.circleInfo.classList.toggle('outside', outside);
-  }
-}
-let zone = 'sky';
-let verticalVelocity = 0;
-let grounded = false;
-let wasGrounded = false;
-let attackAt = 0;
-let trainingAt = 0;
-let ringHintAt = 0;
-let toastTimer;
-const keys = new Set();
-const touchKeys = new Set();
-let aimHeld = false;
-let adsActive = false;
-let pointer = null;
-const mov = createMovimientos();
-let lastPointer = null;
-let lastStateSent = 0;
-const bombs = [];
-const tracers = [];
-const activeFlashes = [];
-const SLOTS = ['melee', 'gun1', 'gun2', 'explosive', 'heal'];
-const WEAPON_TABS = [
-  { id: 'melee', label: '👊 Lucha' },
-  { id: 'pistols', label: '🔫 Pistolas' },
-  { id: 'rifles', label: '🔥 Armas' },
-];
-const abilityState = { activeId: null, endsAt: 0, readyAt: 0, data: {} };
-const visualEffects = [];
-let attackHeld = false;
-let fallPeakY = 65;
-let parachuteActive = false;
-let openShopKind = null;
-let nextShotAt = 0;
-let reloading = false;
-let reloadDoneAt = 0;
-let weaponTab = 'pistols';
-let energyUntil = 0;
 let safeFall = false;
 
 const ui = {
@@ -952,7 +833,14 @@ const ui = {
   crosshair: document.querySelector('#crosshair'),
   damageIndicator: document.querySelector('#damage-indicator'),
   damageVignette: document.querySelector('#damage-vignette'),
-  circleInfo: document.querySelector('#circle-info'),
+  roundClock: document.querySelector('#round-clock'),
+  teamScore: document.querySelector('#team-score'),
+  modePanel: document.querySelector('#mode-panel'),
+  modeFfa: document.querySelector('#mode-ffa'),
+  modeTeams: document.querySelector('#mode-teams'),
+  podium: document.querySelector('#podium'),
+  podiumList: document.querySelector('#podium-list'),
+  podiumNext: document.querySelector('#podium-next'),
 };
 
 const SLOT_SHORT = {
@@ -974,6 +862,11 @@ if (ui.mute) {
     ui.mute.textContent = sounds.toggleMuted() ? '\ud83d\udd07' : '\ud83d\udd0a';
   });
 }
+if (ui.modeFfa) ui.modeFfa.addEventListener('click', () => setGameMode('ffa'));
+if (ui.modeTeams) ui.modeTeams.addEventListener('click', () => setGameMode('teams'));
+if (ui.podiumNext) ui.podiumNext.addEventListener('click', resumeNextRound);
+if (ui.modeFfa) ui.modeFfa.classList.toggle('active', profile.gameMode === 'ffa');
+if (ui.modeTeams) ui.modeTeams.classList.toggle('active', profile.gameMode === 'teams');
 
 function ammoText(gunId) {
   const ammo = profile.ammo[gunId];
@@ -1014,6 +907,151 @@ function effectiveDamage() {
 
 function currentWeapon() {
   return WEAPON_BY_ID[profile.weaponId] ?? WEAPON_BY_ID.fists;
+}
+
+function setGameMode(mode) {
+  profile.gameMode = mode;
+  persist();
+  if (ui.modeFfa) ui.modeFfa.classList.toggle('active', mode === 'ffa');
+  if (ui.modeTeams) ui.modeTeams.classList.toggle('active', mode === 'teams');
+  showToast(mode === 'teams' ? '\ud83d\udd34\ud83d\udd35 Modo Equipos: rojo vs azul, sin fuego amigo.' : '\u2694\ufe0f Modo Todos contra Todos seleccionado.');
+}
+
+function startRound() {
+  roundActive = true;
+  podiumOpen = false;
+  if (ui.podium) ui.podium.hidden = true;
+  roundEndsAt = performance.now() + ROUND_DURATION;
+  roundKills = new Map([['player', 0]]);
+  others.forEach((bot, index) => {
+    bot.team = profile.gameMode === 'teams' ? (index % 2 === 0 ? 'blue' : 'red') : null;
+    roundKills.set(bot.id, 0);
+  });
+  if (ui.teamScore) ui.teamScore.hidden = profile.gameMode !== 'teams';
+  showToast(profile.gameMode === 'teams'
+    ? '\ud83d\udd34\ud83d\udd35 \u00a1Ronda de Equipos: 4:00 minutos!'
+    : '\u2694\ufe0f \u00a1Ronda Todos contra Todos: 4:00 minutos!');
+}
+
+function updateTeamScore() {
+  let red = 0;
+  let blue = 0;
+  for (const [id, kills] of roundKills) {
+    if (id === 'player') red += kills;
+    else {
+      const bot = others.find((entry) => entry.id === id);
+      if (bot?.team === 'red') red += kills;
+      else blue += kills;
+    }
+  }
+  if (ui.teamScore) ui.teamScore.textContent = `\ud83d\udd34 ${red} vs ${blue} \ud83d\udd35`;
+}
+
+function endRound(now) {
+  roundActive = false;
+  const standings = [{ id: 'player', name: '\u00a1T\u00fa!', team: 'red', kills: roundKills.get('player') ?? 0 }];
+  for (const bot of others) {
+    standings.push({
+      id: bot.id,
+      name: bot.team === 'red' ? 'Luchador Rojo' : bot.team === 'blue' ? 'Luchador Azul' : 'Rival',
+      team: bot.team ?? null,
+      kills: roundKills.get(bot.id) ?? 0,
+    });
+  }
+  standings.sort((a, b) => b.kills - a.kills);
+  const prizes = [1000, 500, 250];
+  const medals = ['\ud83e\udd47 1\u00b0', '\ud83e\udd48 2\u00b0', '\ud83e\udd49 3\u00b0'];
+  if (ui.podiumList) {
+    ui.podiumList.replaceChildren();
+    for (let place = 0; place < 3; place += 1) {
+      const entry = standings[place];
+      if (!entry) break;
+      const row = document.createElement('div');
+      row.className = 'podium-row';
+      const prize = entry.id === 'player' ? ` \u00b7 +$${prizes[place]}` : '';
+      row.textContent = `${medals[place]} ${entry.name} \u00b7 \u2694\ufe0f ${entry.kills} kills${prize}`;
+      ui.podiumList.append(row);
+      if (entry.id === 'player') profile.money += prizes[place];
+    }
+    if (profile.gameMode === 'teams') {
+      const redTotal = standings.filter((entry) => entry.team === 'red').reduce((sum, entry) => sum + entry.kills, 0);
+      const blueTotal = standings.filter((entry) => entry.team === 'blue').reduce((sum, entry) => sum + entry.kills, 0);
+      const winner = redTotal >= blueTotal ? 'red' : 'blue';
+      const row = document.createElement('div');
+      row.className = 'podium-row team';
+      row.textContent = winner === 'red'
+        ? `\ud83d\udd34 Equipo Rojo gana ${redTotal} vs ${blueTotal} \u00b7 +$400`
+        : `\ud83d\udd35 Equipo Azul gana ${blueTotal} vs ${redTotal}`;
+      ui.podiumList.append(row);
+      if (winner === 'red') profile.money += 400;
+    }
+  }
+  persist();
+  refreshHud();
+  sounds.playBell();
+  podiumOpen = true;
+  podiumAutoAt = now + 9000;
+  if (ui.podium) ui.podium.hidden = false;
+}
+
+function resumeNextRound() {
+  podiumOpen = false;
+  if (ui.podium) ui.podium.hidden = true;
+  startRound();
+}
+
+function updateRound(now) {
+  if (!fightOpen && !practiceMode) {
+    roundActive = false;
+    if (ui.roundClock) ui.roundClock.hidden = true;
+    if (ui.teamScore) ui.teamScore.hidden = true;
+    return;
+  }
+  if (podiumOpen) {
+    if (now >= podiumAutoAt) resumeNextRound();
+    return;
+  }
+  if (!roundActive) {
+    startRound();
+    return;
+  }
+  const remaining = Math.max(0, roundEndsAt - now);
+  if (ui.roundClock) {
+    ui.roundClock.hidden = false;
+    const total = Math.ceil(remaining / 1000);
+    const minutes = Math.floor(total / 60);
+    const seconds = String(total % 60).padStart(2, '0');
+    ui.roundClock.textContent = `\u23f1 ${minutes}:${seconds}`;
+  }
+  if (profile.gameMode === 'teams') updateTeamScore();
+  if (remaining <= 0) endRound(now);
+}
+
+function creditNearestBot() {
+  let best = null;
+  let bestDistance = 14;
+  for (const bot of others) {
+    if (!bot.alive) continue;
+    const distance = Math.hypot(bot.root.position.x - localRoot.position.x, bot.root.position.z - localRoot.position.z);
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = bot;
+    }
+  }
+  if (best) roundKills.set(best.id, (roundKills.get(best.id) ?? 0) + 1);
+}
+
+function handleCrouchInput() {
+  if (dying) return;
+  const sprinting = keys.has('ShiftLeft') || keys.has('ShiftRight');
+  const moving = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].some((code) => keys.has(code))
+    || ['forward', 'back', 'left', 'right'].some((key) => touchKeys.has(key));
+  if (sprinting && moving) {
+    slideRequestAt = performance.now();
+    return;
+  }
+  crouching = !crouching;
+  showToast(crouching ? '\ud83e\ude7a Agachado: m\u00e1s sigiloso y preciso.' : '\ud83e\ude9a De pie.');
 }
 
 function persist() {
@@ -1357,6 +1395,7 @@ function refreshHud() {
   else weaponText = 'Puños · guardia de lucha';
   ui.weapon.textContent = weaponText;
   ui.training.hidden = zone !== 'sky';
+  if (ui.modePanel) ui.modePanel.hidden = zone !== 'sky' || fightOpen;
   ui.portal.hidden = true;
   ui.rebirth.disabled = profile.money < 1500;
   updateHotbar();
@@ -1420,7 +1459,7 @@ function changeZone(nextZone) {
   parachuteActive = false;
   parachute.visible = false;
   if (nextZone === 'town') {
-    resetBattleCircle(performance.now());
+    startRound();
     localRoot.position.set(0, 0, 10);
     verticalVelocity = 0;
     grounded = true;
@@ -1439,7 +1478,7 @@ function changeZone(nextZone) {
 
 function launchToTown() {
   zone = 'town';
-  resetBattleCircle(performance.now());
+  startRound();
   parachuteActive = false;
   parachute.visible = false;
   localRoot.position.set(0, 40, 0);
@@ -1456,6 +1495,7 @@ function nearestOpponent(maxDistance = Infinity) {
   let bestDistance = maxDistance;
   for (const opponent of others) {
     if (!opponent.alive) continue;
+    if (profile.gameMode === 'teams' && opponent.team === 'red') continue;
     const distance = Math.hypot(opponent.root.position.x - localRoot.position.x, opponent.root.position.z - localRoot.position.z);
     const direction = new THREE.Vector3(
       opponent.root.position.x - localRoot.position.x,
@@ -1588,6 +1628,7 @@ function shoot(gun) {
     let hitDistance = gun.range;
     for (const opponent of others) {
       if (!opponent.alive) continue;
+      if (profile.gameMode === 'teams' && opponent.team === 'red') continue;
       const center = opponent.root.position.clone();
       center.y += 1.1;
       if (ray.distanceToPoint(center) > 0.62) continue;
@@ -1671,6 +1712,7 @@ function healPlayer(amount) {
 }
 
 function takeDamage(amount, sourcePos = null) {
+  if (dying) return;
   sounds.playHurt();
   flashVignette();
   showDamageDirection(sourcePos);
@@ -1687,7 +1729,11 @@ function takeDamage(amount, sourcePos = null) {
   profile.health = Math.max(0, profile.health - amount);
   if (profile.health <= 0) {
     Boxity.reportDeath({ zone, kills: profile.kills });
-    respawn();
+    creditNearestBot();
+    dying = true;
+    deathStartAt = performance.now();
+    if (vision.rig.rig) vision.rig.rig.visible = false;
+    showToast('\ud83d\udc80 \u00a1Noqueado! Soltando el arma...');
   }
   refreshHud();
 }
@@ -1696,6 +1742,8 @@ function defeatOpponent(opponent, now) {
   opponent.alive = false;
   opponent.root.visible = false;
   opponent.respawnAt = now + 5000;
+  roundKills.set(opponent.id, (roundKills.get(opponent.id) ?? 0) + 1);
+  vision.rig.play('celebrate', now);
   profile.kills += 1;
   profile.money += 100;
   Boxity.submitScore(profile.kills);
@@ -2156,6 +2204,7 @@ function updateFireZones(dt, now) {
     }
     for (const opponent of others) {
       if (!opponent.alive) continue;
+      if (profile.gameMode === 'teams' && opponent.team === 'red') continue;
       if (Math.hypot(opponent.root.position.x - center.x, opponent.root.position.z - center.z) <= fireZone.config.burnRadius) {
         opponent.health -= fireZone.config.burnDamage;
         if (opponent.health <= 0) defeatOpponent(opponent, now);
@@ -2179,6 +2228,7 @@ function detonate(bomb, now) {
   if (bomb.zoneMesh) bomb.zoneMesh.visible = false;
   for (const opponent of others) {
     if (!opponent.alive) continue;
+    if (profile.gameMode === 'teams' && opponent.team === 'red') continue;
     const distance = Math.hypot(opponent.root.position.x - center.x, opponent.root.position.z - center.z);
     if (distance > config.blastRadius) continue;
     opponent.health -= config.blastDamage;
@@ -2303,6 +2353,7 @@ function setAction(name, active) {
   if (name === 'aim') aimHeld = active;
   if (name === 'reload' && active) reload();
   if (name === 'jump' && active && grounded) {
+    crouching = false;
     verticalVelocity = 7.5;
     grounded = false;
   }
@@ -2312,8 +2363,10 @@ function setAction(name, active) {
     else touchKeys.delete('parachute');
   }
   if (name === 'slide') {
-    if (active) touchKeys.add('slide');
-    else touchKeys.delete('slide');
+    if (active) {
+      touchKeys.add('slide');
+      handleCrouchInput();
+    } else touchKeys.delete('slide');
   }
   if (name === 'dash') {
     if (active) touchKeys.add('dash');
@@ -2335,6 +2388,12 @@ document.addEventListener('keydown', (event) => {
   keys.add(event.code);
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code)) event.preventDefault();
   if (event.code === 'KeyE' && !event.repeat) interact();
+  if (event.code === 'KeyC' && !event.repeat) handleCrouchInput();
+  if (event.code === 'KeyT' && !event.repeat && !openShopKind && vision.rig.weapon) vision.rig.play('inspect', performance.now());
+  if (event.code === 'KeyG' && !event.repeat && !openShopKind) {
+    vision.rig.play('celebrate', performance.now());
+    sounds.playBell();
+  }
   if (event.code === 'KeyR') reload();
   if (event.code === 'KeyQ' && !event.repeat && !openShopKind) setAction('attack', true);
   if (event.code === 'KeyF' && !event.repeat) activateAbility();
@@ -2345,7 +2404,10 @@ document.addEventListener('keydown', (event) => {
     }
   }
   if (SLOT_KEYS[event.code]) selectSlot(SLOT_KEYS[event.code]);
-  if (event.code === 'Space' && !event.repeat) setAction('jump', true);
+  if (event.code === 'Space' && !event.repeat) {
+    crouching = false;
+    setAction('jump', true);
+  }
 });
 document.addEventListener('keyup', (event) => {
   keys.delete(event.code);
@@ -2547,6 +2609,7 @@ function updateBots(dt, now) {
     }
     if (abilityActive('ghost', now)) continue;
     if (opponent.stunnedUntil > now) continue;
+    if (profile.gameMode === 'teams' && opponent.team === 'red') continue;
     if (abilityState.data.smokePos
       && Math.hypot(opponent.root.position.x - abilityState.data.smokePos.x, opponent.root.position.z - abilityState.data.smokePos.z) < 8) continue;
     let dx = localRoot.position.x - opponent.root.position.x;
@@ -2589,6 +2652,20 @@ function animate() {
     renderer.render(scene, camera);
     return;
   }
+  if (dying) {
+    const t = Math.min(1, (now - deathStartAt) / 1100);
+    const ease = t * t * (3 - 2 * t);
+    camera.rotation.z = ease * 0.5;
+    camera.position.y = Math.max(0.42, camera.position.y - dt * 1.15);
+    renderer.render(scene, camera);
+    if (now - deathStartAt >= 1100) {
+      dying = false;
+      camera.rotation.z = 0;
+      if (vision.rig.rig) vision.rig.rig.visible = true;
+      respawn();
+    }
+    return;
+  }
   const movingForward = keys.has('KeyW') || keys.has('ArrowUp') || touchKeys.has('forward');
   const movingBack = keys.has('KeyS') || keys.has('ArrowDown') || touchKeys.has('back');
   const movingLeft = keys.has('KeyA') || keys.has('ArrowLeft') || touchKeys.has('left');
@@ -2598,16 +2675,18 @@ function animate() {
   const gunHeld = currentGun();
   adsActive = (aimHeld || keys.has('KeyE')) && Boolean(gunHeld) && zone === 'town' && !openShopKind;
   const sprinting = (keys.has('ShiftLeft') || keys.has('ShiftRight')) && (forward !== 0 || sideways !== 0) && !adsActive;
-  const speed = 5.5 * (sprinting ? 1.45 : 1) * (now < energyUntil ? 1.35 : 1) * (abilityActive('godmode', now) ? 1.25 : 1);
+  const speed = 5.5 * (sprinting ? 1.45 : 1) * (now < energyUntil ? 1.35 : 1) * (abilityActive('godmode', now) ? 1.25 : 1) * (crouching ? 0.55 : 1);
   const crosshairGap = Math.round(Math.max(3, 4 + (Math.abs(forward) + Math.abs(sideways)) * 2.5 + (sprinting ? 4 : 0) + (vision.rig.smoothKick ?? 0) * 9 - (adsActive ? 3 : 0)));
   if (ui.crosshair) ui.crosshair.style.setProperty('--gap', `${crosshairGap}px`);
   const length = Math.hypot(forward, sideways) || 1;
   const yaw = vision.yaw;
   const moveX = (-Math.sin(yaw) * forward + Math.cos(yaw) * sideways) / length;
   const moveZ = (-Math.cos(yaw) * forward - Math.sin(yaw) * sideways) / length;
-  if ((keys.has('KeyC') || touchKeys.has('slide')) && trySlide(mov, now, { grounded, sprinting })) {
+  if (now - slideRequestAt < 160 && trySlide(mov, now, { grounded, sprinting })) {
     mov.slideDir = moveX || moveZ ? { x: moveX, z: moveZ } : { x: -Math.sin(yaw), z: -Math.cos(yaw) };
     sounds.playSlide();
+    slideRequestAt = 0;
+    vision.rig.dashLean = Math.sign(sideways || forward * 0.2) || 1;
   }
   const sliding = now < mov.slideUntil;
   if (sliding) {
@@ -2623,12 +2702,13 @@ function animate() {
       ? { x: (-Math.sin(yaw) * forward + Math.cos(yaw) * sideways) / dashLength, z: (-Math.cos(yaw) * forward - Math.sin(yaw) * sideways) / dashLength }
       : { x: -Math.sin(yaw), z: -Math.cos(yaw) };
     sounds.playDash();
+    vision.rig.dashLean = Math.sign(sideways || 1);
   }
   if (now < mov.dashUntil) {
     localRoot.position.x += mov.dashDir.x * DASH_SPEED * dt;
     localRoot.position.z += mov.dashDir.z * DASH_SPEED * dt;
   }
-  const cameraTargetY = sliding ? 0.95 : 1.62;
+  const cameraTargetY = sliding ? 0.95 : (crouching ? 1.05 : 1.62);
   if (Math.abs(camera.position.y - cameraTargetY) > 0.01) {
     camera.position.y += (cameraTargetY - camera.position.y) * Math.min(1, dt * 9);
   }
@@ -2699,11 +2779,13 @@ function animate() {
   const moveInput = Math.min(1, Math.hypot(forward, sideways));
   const moveTarget = grounded && moveInput > 0 ? (sprinting ? 1.6 : 1) : 0;
   vision.rig.move += (moveTarget - vision.rig.move) * Math.min(1, dt * 9);
+  vision.rig.crouch = (vision.rig.crouch ?? 0) + ((crouching ? 1 : 0) - (vision.rig.crouch ?? 0)) * Math.min(1, dt * 8);
+  vision.rig.air = (vision.rig.air ?? 0) + ((grounded ? 0 : 1) - (vision.rig.air ?? 0)) * Math.min(1, dt * 6);
   vision.rig.update(now);
   updateBots(dt, now);
   updateBombs(dt, now);
   updateFireZones(dt, now);
-  updateBattleCircle(now);
+  updateRound(now);
   updateAbility(now);
   refreshAbilityHud(now);
   jumpRing.scale.setScalar(1 + Math.sin(now / 300) * 0.04);

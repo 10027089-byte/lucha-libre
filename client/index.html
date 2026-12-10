@@ -30,7 +30,8 @@
         <div class="location">
           <b id="zone">Lobby en el Cielo</b>
           <span id="weapon-label">Puños / Muñequeras</span>
-          <span id="circle-info"></span>
+          <span id="round-clock" hidden>⏱ 4:00</span>
+          <span id="team-score" hidden></span>
         </div>
       </section>
 
@@ -50,6 +51,11 @@
         <button class="quick-btn" data-action="aim">🎯<small>E</small></button>
         <button class="quick-btn" data-action="reload">🔄<small>R</small></button>
         <button class="quick-btn" data-action="ability">⚡<small>F</small></button>
+      </div>
+      <div id="mode-panel" hidden aria-label="Selector de modo de ronda">
+        <span>🎛️ Modo:</span>
+        <button id="mode-ffa" class="small-button">⚔️ Todos contra Todos</button>
+        <button id="mode-teams" class="small-button">🔴🔵 Equipos</button>
       </div>
       <div id="hotbar">
         <div class="hotbar-slot" data-slot="melee"><span class="slot-key">1</span><span class="slot-icon">👊</span><span class="slot-name">Lucha</span><span class="slot-count"></span></div>
@@ -71,6 +77,13 @@
       <div id="crosshair"><span></span><span></span><span></span><span></span></div>
       <div id="toast" role="status"></div>
     </main>
+    <div id="podium" class="modal" hidden>
+      <div class="modal-card">
+        <header><h2>🏆 Podio de la Ronda</h2></header>
+        <div id="podium-list"></div>
+        <button id="podium-next" class="small-button">Siguiente ronda ▶</button>
+      </div>
+    </div>
     <div id="cinema" hidden>
       <div class="cinema-bar top"></div>
       <div class="cinema-bar bottom"></div>
