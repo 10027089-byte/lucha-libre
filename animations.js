@@ -9,6 +9,17 @@ function gripWorldOffset(offset, scale, rotation) {
     .applyEuler(new THREE.Euler(rotation[0], rotation[1], rotation[2]));
 }
 
+function leftAnchorPose(state) {
+  const weapon = state.weapon;
+  if (!weapon || !state.twoHanded || !state.weaponBase) return null;
+  const rot = new THREE.Euler(0.12, -0.5, 0.15);
+  const reach = new THREE.Vector3(0, 0, -FIST_REACH).applyEuler(rot);
+  const target = state.foregripLocal
+    ? state.foregripLocal.clone().applyEuler(weapon.rotation).add(weapon.position)
+    : new THREE.Vector3(state.leftHandHome.x, state.leftHandHome.y, state.leftHandHome.z);
+  return { pos: target.sub(reach), rot };
+}
+
 function part(geo, material) {
   return new THREE.Mesh(geo, material);
 }
@@ -121,13 +132,20 @@ export function createFirstPersonRig(camera) {
     lastNow: performance.now(),
     setWeapon(mesh, preset = 'item') {
       const presets = {
-        gun: { scale: 1.81, grip: [0, -0.11, 0.05], foregrip: [0, 0.02, -0.32], rot: [0.04, -0.38, 0.05], twoHanded: true },
+        gun1h: { scale: 1.81, grip: [0, -0.11, 0.05], rot: [0.04, -0.15, 0.05], twoHanded: false },
+        gun2h: { scale: 1.81, grip: [0, -0.11, 0.05], foregrip: [0, 0.02, -0.32], rot: [0.04, -0.38, 0.05], twoHanded: true },
+        duals: { scale: 1.81, grip: [0.06, -0.11, 0.045], foregrip: [-0.06, -0.11, 0.045], rot: [0.04, -0.2, 0.05], twoHanded: true },
         melee: { scale: 1.19, grip: [0, -0.1, 0.18], rot: [0.42, -0.2, 0.12], twoHanded: false },
         melee2h: { scale: 1.19, grip: [0, -0.15, 0.1], foregrip: [0, -0.13, 0.3], rot: [0.35, -0.3, 0.1], twoHanded: true },
         chair: { scale: 1.0, grip: [0.17, 0.02, 0.06], foregrip: [-0.17, 0.02, 0.06], rot: [0.12, -0.22, 0.04], twoHanded: true },
         item: { scale: 1.63, grip: [0, -0.06, 0], rot: [0.12, 0, 0], twoHanded: false },
       };
-      const config = presets[preset] ?? presets.item;
+      const base = presets[preset] ?? presets.item;
+      const config = { ...base };
+      if (mesh && mesh.userData.barrels) {
+        config.grip = [0, 0.08, 0.24];
+        config.foregrip = [0, 0.14, 0.08];
+      }
       if (this.weapon) rightArm.remove(this.weapon);
       this.weapon = mesh;
       if (mesh) {
@@ -152,8 +170,10 @@ export function createFirstPersonRig(camera) {
             y: pos[1] + foregripOffset.y,
             z: pos[2] + foregripOffset.z,
           };
+          this.foregripLocal = new THREE.Vector3(...config.foregrip).multiplyScalar(config.scale);
         } else {
           this.leftHandHome = { x: -ARM_HOME.x, y: ARM_HOME.y, z: ARM_HOME.z };
+          this.foregripLocal = null;
         }
         rightArm.add(mesh);
       }
@@ -180,6 +200,7 @@ export function createFirstPersonRig(camera) {
       this.rightArm.rotation.set(0, 0, 0);
       this.leftArm.position.set(-ARM_HOME.x, ARM_HOME.y, ARM_HOME.z);
       this.rightArm.position.set(ARM_HOME.x, ARM_HOME.y, ARM_HOME.z);
+      const leftAnchor = leftAnchorPose(this);
 
       let reloadTilt = 0;
       let magDrop = 0;
@@ -195,10 +216,10 @@ export function createFirstPersonRig(camera) {
           this.rightArm.position.y += diagonal * 0.12;
           this.rightArm.rotation.x = -0.85 * diagonal;
           this.rightArm.rotation.z = -1.15 * diagonal;
-          this.leftArm.position.z -= diagonal * 0.42;
-          this.leftArm.position.y += diagonal * 0.1;
-          this.leftArm.rotation.x = -0.75 * diagonal;
-          this.leftArm.rotation.z = 0.85 * diagonal;
+          const lbA = leftAnchor ? leftAnchor.pos : this.leftArm.position;
+          const lrA = leftAnchor ? leftAnchor.rot : { x: 0, y: 0, z: 0 };
+          this.leftArm.position.set(lbA.x, lbA.y + diagonal * 0.1, lbA.z - diagonal * 0.42);
+          this.leftArm.rotation.set(lrA.x - 0.75 * diagonal, lrA.y, lrA.z + 0.85 * diagonal);
           curlHand(this.rightArm, 0.9);
           curlHand(this.leftArm, 0.9);
         } else {
@@ -242,20 +263,27 @@ export function createFirstPersonRig(camera) {
         slidePull = boltK;
         twoHandLerp = 1 - smooth(0.35, 0.55, elapsed) + smooth(0.9, 1.1, elapsed);
         const leftDrop = smooth(0.3, 0.5, elapsed) * (1 - smooth(0.8, 1.0, elapsed));
+        const lbR = leftAnchor ? leftAnchor.pos : this.leftArm.position;
+        const lrR = leftAnchor ? leftAnchor.rot : { x: 0, y: 0, z: 0 };
         this.leftArm.position.set(
-          -ARM_HOME.x - 0.06 * leftDrop,
-          ARM_HOME.y - 0.3 * leftDrop - 0.12 * (1 - smooth(1.05, 1.25, elapsed)) * smooth(1.0, 1.1, elapsed),
-          ARM_HOME.z - 0.1 * leftDrop,
+          lbR.x - 0.06 * leftDrop,
+          lbR.y - 0.3 * leftDrop - 0.12 * (1 - smooth(1.05, 1.25, elapsed)) * smooth(1.0, 1.1, elapsed),
+          lbR.z - 0.1 * leftDrop,
         );
-        this.leftArm.rotation.x = -0.9 * leftDrop + 0.5 * boltK;
+        this.leftArm.rotation.set(lrR.x - 0.9 * leftDrop + 0.5 * boltK, lrR.y, lrR.z);
         if (elapsed > 1.38) this.action = 'idle';
       } else if (this.action !== 'idle') {
         this.action = 'idle';
       }
 
-      if (twoHandLerp >= 1 && this.twoHanded && this.action !== 'block') {
-        this.leftArm.position.set(this.leftHandHome.x, this.leftHandHome.y, this.leftHandHome.z);
-        this.leftArm.rotation.x = 0.1;
+      const holdFree = !['block', 'reload', 'attack'].includes(this.action);
+      if (leftAnchor && twoHandLerp >= 1 && holdFree) {
+        this.leftArm.position.copy(leftAnchor.pos);
+        this.leftArm.rotation.copy(leftAnchor.rot);
+      } else if (this.weapon && !this.twoHanded && holdFree) {
+        this.leftArm.position.set(-0.42, -0.6, -0.28);
+        this.leftArm.rotation.set(0.4, 0.15, -0.1);
+        curlHand(this.leftArm, 0.5);
       }
       if (!this.weapon && this.action === 'idle') {
         this.rightArm.position.set(0.3, -0.24, -0.16);
@@ -272,9 +300,6 @@ export function createFirstPersonRig(camera) {
         this.rightArm.position.x += (0.1 - this.rightArm.position.x) * adsEase;
         this.rightArm.position.y += 0.12 * adsEase;
         this.rightArm.position.z += 0.08 * adsEase;
-        this.leftArm.position.x += (this.leftHandHome.x - 0.1 - this.leftArm.position.x) * adsEase * (this.twoHanded ? 1 : 0);
-        this.leftArm.position.y += 0.12 * adsEase;
-        this.leftArm.position.z += 0.08 * adsEase;
       }
 
       const move = Math.min(this.move ?? 0, 1.6);

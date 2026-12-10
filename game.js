@@ -660,6 +660,7 @@ let grounded = false;
 let wasGrounded = false;
 let attackAt = 0;
 let trainingAt = 0;
+let ringHintAt = 0;
 let toastTimer;
 const keys = new Set();
 const touchKeys = new Set();
@@ -1016,7 +1017,9 @@ function selectSlot(slotId) {
 function updateHeldMesh() {
   const gun = currentGun();
   if (gun) {
-    vision.rig.setWeapon(gun.createMesh(), 'gun');
+    const gunPreset = gun.id === 'duals' ? 'duals'
+      : gun.category === 'pistols' ? 'gun1h' : 'gun2h';
+    vision.rig.setWeapon(gun.createMesh(), gunPreset);
   } else if (profile.slot === 'melee') {
     const weaponId = profile.weaponId;
     const preset = weaponId === 'bat' || weaponId === 'hammer' ? 'melee2h'
@@ -1057,7 +1060,7 @@ function refreshHud() {
   else weaponText = 'Puños · guardia de lucha';
   ui.weapon.textContent = weaponText;
   ui.training.hidden = zone !== 'sky';
-  ui.portal.hidden = zone !== 'sky' || (!fightOpen && !practiceMode);
+  ui.portal.hidden = true;
   ui.rebirth.disabled = profile.money < 1500;
   refreshAbilityHud();
 }
@@ -1978,7 +1981,6 @@ canvas.addEventListener('pointerup', (event) => {
 
 ui.training.addEventListener('click', interact);
 ui.shopClose.addEventListener('click', closeShop);
-ui.portal.addEventListener('click', () => (fightOpen || practiceMode) ? changeZone('town') : showToast('Espera a que se unan 3 luchadores.'));
 ui.dev.hidden = !Boxity.isCreator();
 ui.dev.addEventListener('click', () => {
   if (fightOpen) return;
@@ -2132,11 +2134,17 @@ function animate() {
         grounded = true;
         parachute.visible = false;
         fallPeakY = ground;
-        if (fallDistance > 14 && !parachuteActive && !safeFall) {
+        if (parachuteActive) {
+          showToast('🪂 Aterrizaje suave y seguro: 0 de daño.');
+        } else if (fallDistance > 18 && !safeFall) {
           profile.health = 0;
           persist();
           changeZone('sky');
           showToast('💥 ¡Te rompiste las patas al caer sin paracaídas!');
+        } else if (fallDistance > 6 && !safeFall) {
+          const fallDamage = Math.round((fallDistance - 6) * 5);
+          takeDamage(fallDamage);
+          showToast('⚠️ ¡Daño por caída! -' + fallDamage + ' HP');
         }
         safeFall = false;
       }
@@ -2164,8 +2172,12 @@ function animate() {
       grounded = true;
     }
   }
-  if (zone === 'sky' && (fightOpen || practiceMode) && Math.hypot(localRoot.position.x, localRoot.position.z - 4.5) < 2.6) ui.portal.textContent = '[E] Saltar al Pueblo';
-  else ui.portal.textContent = 'Saltar al pueblo';
+  if (zone === 'sky' && (fightOpen || practiceMode)
+    && Math.hypot(localRoot.position.x, localRoot.position.z - 4.5) < 2.6
+    && now - ringHintAt > 4500) {
+    ringHintAt = now;
+    showToast('🟡 [E] Saltar al Pueblo');
+  }
 
   if (grounded && !wasGrounded) vision.rig.play('land', now);
   wasGrounded = grounded;
