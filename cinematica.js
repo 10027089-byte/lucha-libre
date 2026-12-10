@@ -19,6 +19,10 @@ const clamp01 = (value) => Math.min(1, Math.max(0, value));
 const smooth = (p) => p * p * (3 - 2 * p);
 const segment = (t, start, end) => smooth(clamp01((t - start) / (end - start)));
 
+const PISTOL_HOME = { x: 0.18, y: 1.3, z: 0.45 };
+const AK_HOME = { x: 0.2, y: 1.28, z: 0.45 };
+const KICKS = [1800, 5000, 5740];
+
 function makePropGun(length, height, color) {
   const group = new THREE.Group();
   const body = new THREE.Mesh(
@@ -34,6 +38,82 @@ function makePropGun(length, height, color) {
   group.add(grip);
   return group;
 }
+
+function makeArm() {
+  const group = new THREE.Group();
+  const sleeve = new THREE.Mesh(
+    new THREE.CapsuleGeometry(0.13, 0.46, 4, 10),
+    new THREE.MeshStandardMaterial({ color: 0x315d9c, roughness: 0.85 }),
+  );
+  sleeve.position.y = -0.26;
+  sleeve.castShadow = true;
+  group.add(sleeve);
+  const cuff = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.145, 0.13, 0.09, 10),
+    new THREE.MeshStandardMaterial({ color: 0x24457a, roughness: 0.9 }),
+  );
+  cuff.position.y = -0.5;
+  group.add(cuff);
+  const hand = new THREE.Mesh(
+    new THREE.SphereGeometry(0.14, 12, 10),
+    new THREE.MeshStandardMaterial({ color: 0xe4b99a, roughness: 0.7 }),
+  );
+  hand.position.y = -0.6;
+  hand.castShadow = true;
+  group.add(hand);
+  return group;
+}
+
+function poseKeys(t, keys, out) {
+  if (t <= keys[0][0]) {
+    out.pos.set(keys[0][1], keys[0][2], keys[0][3]);
+    out.rx = keys[0][4];
+    out.rz = keys[0][5];
+    return;
+  }
+  for (let i = 0; i < keys.length - 1; i += 1) {
+    const a = keys[i];
+    const b = keys[i + 1];
+    if (t >= a[0] && t <= b[0]) {
+      const p = smooth((t - a[0]) / (b[0] - a[0]));
+      out.pos.set(lerp(a[1], b[1], p), lerp(a[2], b[2], p), lerp(a[3], b[3], p));
+      out.rx = lerp(a[4], b[4], p);
+      out.rz = lerp(a[5], b[5], p);
+      return;
+    }
+  }
+  const last = keys[keys.length - 1];
+  out.pos.set(last[1], last[2], last[3]);
+  out.rx = last[4];
+  out.rz = last[5];
+}
+
+const LEFT_KEYS = [
+  [0, -0.4, 1.52, 0.02, 0.35, 0.12],
+  [300, -0.4, 1.52, 0.02, 0.35, 0.12],
+  [1100, -0.34, 1.35, 0.08, 0.05, 0.05],
+  [1200, -0.34, 1.35, 0.08, 0.05, 0.05],
+  [1800, -0.25, 1.52, 0.05, 1.05, -0.45],
+  [2400, -0.4, 1.52, 0.02, 0.35, 0.12],
+  [3000, -0.4, 1.52, 0.02, 0.35, 0.12],
+  [3400, -0.34, 1.35, 0.08, 0.05, 0.05],
+  [3550, -0.34, 1.35, 0.08, 0.05, 0.05],
+  [5000, -0.25, 1.52, 0.05, 1.05, -0.45],
+  [5300, -0.05, 1.55, 0.14, 0.35, -0.6],
+  [5480, -0.05, 1.55, 0.3, 0.3, -0.6],
+  [5750, -0.4, 1.52, 0.02, 0.35, 0.12],
+  [6600, -0.4, 1.52, 0.02, 0.35, 0.12],
+];
+
+const RIGHT_KEYS = [
+  [0, 0.42, 1.45, 0.04, 0.25, -0.15],
+  [300, 0.36, 1.44, 0.14, 0.85, -0.2],
+  [2400, 0.42, 1.45, 0.04, 0.25, -0.15],
+  [3000, 0.42, 1.45, 0.04, 0.25, -0.15],
+  [3400, 0.36, 1.44, 0.14, 0.85, -0.2],
+  [6600, 0.36, 1.44, 0.14, 0.85, -0.2],
+  [6900, 0.42, 1.45, 0.04, 0.25, -0.15],
+];
 
 export function createTrailer({ scene, camera, playerRoot, head, parachute, rig, onDone }) {
   const root = document.querySelector('#cinema');
@@ -55,11 +135,15 @@ export function createTrailer({ scene, camera, playerRoot, head, parachute, rig,
 
   const pistol = makePropGun(0.34, 0.13, 0x33383f);
   const ak = makePropGun(0.85, 0.15, 0x4a3524);
-  pistol.position.set(0.26, 1.32, 0.42);
-  ak.position.set(0.26, 1.3, 0.42);
+  pistol.position.set(PISTOL_HOME.x, PISTOL_HOME.y, PISTOL_HOME.z);
+  ak.position.set(AK_HOME.x, AK_HOME.y, AK_HOME.z);
   pistol.visible = false;
   ak.visible = false;
   playerRoot.add(pistol, ak);
+
+  const armL = makeArm();
+  const armR = makeArm();
+  playerRoot.add(armL, armR);
 
   const grenadeProp = new THREE.Mesh(
     new THREE.SphereGeometry(0.13, 10, 8),
@@ -77,13 +161,12 @@ export function createTrailer({ scene, camera, playerRoot, head, parachute, rig,
     { at: 1800, run: () => playReloadClick('mag') },
     { at: 2400, run: () => { pistol.visible = false; playReloadClick('holster'); } },
     { at: 3000, run: () => { ak.visible = true; playReloadClick('draw'); } },
-    { at: 3800, run: () => playReloadClick('mag') },
-    { at: 4500, run: () => playReloadClick('mag') },
+    { at: 3400, run: () => playReloadClick('mag') },
+    { at: 5000, run: () => playReloadClick('mag') },
     { at: 5300, run: () => playBoltSlam() },
-    { at: 6000, run: () => { ak.position.z = 0.3; } },
-    { at: 9600, run: () => startWind() },
-    { at: 11400, run: () => { parachute.visible = true; playParachuteOpen(); } },
-    { at: 12600, run: () => { grenadeProp.visible = true; } },
+    { at: 8800, run: () => startWind() },
+    { at: 13100, run: () => { parachute.visible = true; stopWind(); playParachuteOpen(); } },
+    { at: 13600, run: () => { grenadeProp.visible = true; } },
     {
       at: 14300,
       run: () => {
@@ -119,12 +202,26 @@ export function createTrailer({ scene, camera, playerRoot, head, parachute, rig,
         }
       },
     },
-    { at: 16500, run: () => { stopWind(); grenadeFlying = false; } },
     {
       at: 17200,
       run: () => {
         final?.classList.add('show');
         playEpicChord();
+      },
+    },
+    {
+      at: 17700,
+      run: () => {
+        parachute.visible = false;
+        for (let i = 0; i < 4; i += 1) {
+          const puff = new THREE.Mesh(
+            new THREE.SphereGeometry(0.4 + Math.random() * 0.3, 8, 6),
+            new THREE.MeshStandardMaterial({ color: 0x8a8577, transparent: true, opacity: 0.5, roughness: 1 }),
+          );
+          puff.position.copy(playerRoot.position).add(v3((Math.random() - 0.5) * 1.4, 0.2, (Math.random() - 0.5) * 1.4));
+          scene.add(puff);
+          fx.push({ mesh: puff, kind: 'smoke', born: 17700, drift: v3((Math.random() - 0.5) * 1.2, 0.5, (Math.random() - 0.5) * 1.2) });
+        }
       },
     },
     { at: 19100, run: () => root?.classList.add('fade') },
@@ -143,33 +240,78 @@ export function createTrailer({ scene, camera, playerRoot, head, parachute, rig,
       out.yaw = 0.62;
       return;
     }
-    if (t < 9300) {
-      const p = segment(t, 6000, 9300);
-      const midX = lerp(0, 3.2, p) * (1 - p);
-      out.pos.set(midX, 65 + Math.abs(Math.sin(t / 130)) * 0.1, lerp(8, 6.6, p));
-      out.yaw = Math.atan2(3.2 * (1 - 2 * p) || 0.001, -1.4);
+    if (t < 8600) {
+      const p = segment(t, 6000, 8600);
+      out.pos.set(Math.sin(p * Math.PI) * 1.1, 65 + Math.abs(Math.sin(t / 130)) * 0.1, lerp(8, 5.3, p));
+      out.yaw = Math.PI + (p - 0.5) * 0.25;
       return;
     }
-    if (t < 9900) {
-      const p = segment(t, 9300, 9900);
-      out.pos.set(0, 65.2 + Math.sin(p * Math.PI) * 2, lerp(6.6, 0, p));
+    if (t < 9400) {
+      const p = clamp01((t - 8600) / 800);
+      const cross = clamp01(p / 0.258);
+      out.pos.set(0, cross < 1 ? lerp(65, 67.15, smooth(cross)) : lerp(67.15, 69.3, smooth((p - 0.258) / 0.742)), lerp(5.3, 2.2, p));
       out.yaw = Math.PI;
       return;
     }
-    if (t < 11400) {
-      const p = (t - 9900) / 1500;
-      out.pos.set(lerp(0, 1.5, p), lerp(66, 34, p * p), lerp(0, -7, p));
+    if (t < 11300) {
+      const p = (t - 9400) / 1900;
+      out.pos.set(lerp(0, 1.2, p), 69.3 - 4.8 * p * p, lerp(2.2, -10.5, p));
       out.yaw = Math.PI;
       return;
     }
-    if (t < 16900) {
-      const p = clamp01((t - 11400) / 5500);
-      out.pos.set(lerp(1.5, 4, p), Math.max(3.2, 34 - 5.6 * ((t - 11400) / 1000)), lerp(-7, -13, p));
-      out.yaw = Math.PI + (p - 0.5) * 0.4;
+    if (t < 13100) {
+      const p = (t - 11300) / 1800;
+      out.pos.set(lerp(1.2, 2, p), 64.5 - 30 * p * p, lerp(-10.5, -11.5, p));
+      out.yaw = Math.PI;
       return;
     }
-    out.pos.set(4, 3.2, -13);
+    if (t < 17700) {
+      const p = clamp01((t - 13100) / 4600);
+      out.pos.set(lerp(2, 4, p), Math.max(0, 34.5 - 7.5 * ((t - 13100) / 1000)), lerp(-11.5, -13, p));
+      out.yaw = Math.PI;
+      return;
+    }
+    out.pos.set(4, 0, -13);
     out.yaw = Math.PI;
+  }
+
+  function kickAmount(t) {
+    let kick = 0;
+    for (const at of KICKS) {
+      const p = (t - at) / 260;
+      if (p > 0 && p < 1) kick = Math.max(kick, Math.sin(p * Math.PI));
+    }
+    return kick;
+  }
+
+  const leftPose = { pos: v3(0, 0, 0), rx: 0, rz: 0 };
+  const rightPose = { pos: v3(0, 0, 0), rx: 0, rz: 0 };
+
+  function applyArms(t) {
+    const show = t < 6600;
+    armL.visible = show;
+    armR.visible = show;
+    if (!show) return;
+    poseKeys(t, LEFT_KEYS, leftPose);
+    armL.position.copy(leftPose.pos);
+    armL.rotation.set(leftPose.rx, 0, leftPose.rz);
+    poseKeys(t, RIGHT_KEYS, rightPose);
+    armR.position.copy(rightPose.pos);
+    armR.rotation.set(rightPose.rx, 0, rightPose.rz);
+  }
+
+  function applyWeapons(t) {
+    const kick = kickAmount(t);
+    if (pistol.visible) {
+      const raise = segment(t, 300, 700);
+      pistol.position.set(PISTOL_HOME.x, lerp(1.05, PISTOL_HOME.y, raise) + Math.sin(t / 150) * 0.012, PISTOL_HOME.z + kick * 0.06);
+      pistol.rotation.x = kick * 0.14 - (1 - raise) * 0.5;
+    }
+    if (ak.visible) {
+      const raise = segment(t, 3000, 3400);
+      ak.position.set(AK_HOME.x, lerp(0.72, AK_HOME.y, raise) + Math.sin(t / 170) * 0.014, lerp(0.6, AK_HOME.z, raise) + kick * 0.07);
+      ak.rotation.x = kick * 0.12 - (1 - raise) * 0.6;
+    }
   }
 
   function updateFx(t) {
@@ -206,12 +348,14 @@ export function createTrailer({ scene, camera, playerRoot, head, parachute, rig,
     actorPose(t, actor);
     playerRoot.position.copy(actor.pos);
     playerRoot.rotation.y = actor.yaw;
+    applyArms(t);
+    applyWeapons(t);
 
     if (grenadeFlying && grenadeMesh) {
       const p = clamp01((t - 14300) / 1500);
       tmpA.copy(playerRoot.position).add(v3(0, 1.4, 0));
       grenadeMesh.position.lerpVectors(tmpA, GRENADE_LAND, p);
-      grenadeMesh.position.y += Math.sin(p * Math.PI) * 6;
+      grenadeMesh.position.y += Math.sin(p * Math.PI) * 2;
       grenadeMesh.rotation.x += 0.22;
     }
     updateFx(t);
@@ -228,20 +372,20 @@ export function createTrailer({ scene, camera, playerRoot, head, parachute, rig,
       camPos.set(Math.sin(angle) * 3.4, 66.35 + Math.sin(p * Math.PI) * 0.4, 8 + Math.cos(angle) * 3.4);
       camLook.set(0, 66.35, 8);
       fov = 50;
-    } else if (t < 9300) {
-      const p = segment(t, 6000, 9300);
+    } else if (t < 8600) {
+      const p = segment(t, 6000, 8600);
       tmpA.set(lerp(4.2, -3.8, p), lerp(0.9, 1.5, p), lerp(2.6, -2.4, p));
       camPos.copy(playerRoot.position).add(tmpA);
       camLook.copy(playerRoot.position).add(tmpB.set(0, 1.2, 0));
       fov = 60;
-    } else if (t < 11400) {
-      const p = segment(t, 9300, 11400);
+    } else if (t < 11300) {
+      const p = segment(t, 8600, 11300);
       tmpA.set(lerp(3.2, 2.2, p), lerp(2.6, 1.8, p), lerp(5.5, 4, p));
       camPos.copy(playerRoot.position).add(tmpA);
       camLook.copy(playerRoot.position);
       fov = 66;
     } else if (t < 14300) {
-      const p = segment(t, 11400, 14300);
+      const p = segment(t, 11300, 14300);
       tmpA.set(lerp(8, 11, p), lerp(3, 2.5, p), lerp(11, 14, p));
       camPos.copy(playerRoot.position).add(tmpA);
       camLook.copy(playerRoot.position);
@@ -255,8 +399,13 @@ export function createTrailer({ scene, camera, playerRoot, head, parachute, rig,
     } else {
       const p = segment(t, 16500, 20000);
       const angle = lerp(2.2, 3.7, p);
-      camPos.set(4 + Math.sin(angle) * lerp(6.5, 7.6, p), 3.2 + lerp(1.6, 2.8, p), -13 + Math.cos(angle) * lerp(6.5, 7.6, p));
-      camLook.set(4, 3.2 + 1.35, -13);
+      const radius = lerp(6.5, 7.6, p);
+      camPos.set(
+        playerRoot.position.x + Math.sin(angle) * radius,
+        playerRoot.position.y + lerp(1.6, 2.8, p),
+        playerRoot.position.z + Math.cos(angle) * radius,
+      );
+      camLook.copy(playerRoot.position).add(tmpB.set(0, 1.35, 0));
       fov = 52;
     }
     camPos.x += Math.sin(t / 700) * 0.06;
@@ -293,7 +442,7 @@ export function createTrailer({ scene, camera, playerRoot, head, parachute, rig,
     fx = [];
     if (grenadeMesh) scene.remove(grenadeMesh);
     grenadeMesh = null;
-    scene.remove(pistol, ak, grenadeProp);
+    playerRoot.remove(pistol, ak, grenadeProp, armL, armR);
     parachute.visible = false;
     if (head) head.visible = false;
     if (rig) rig.visible = true;
