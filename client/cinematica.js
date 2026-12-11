@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import {
   playReloadClick,
   playBoltSlam,
+  startRotor,
+  stopRotor,
   startWind,
   stopWind,
   playParachuteOpen,
@@ -156,6 +158,7 @@ export function createTrailer({ scene, camera, playerRoot, head, parachute, rig,
   const GRENADE_LAND = v3(3, 0.35, -11);
 
   const cues = [
+    { at: 120, run: () => startRotor() },
     { at: 300, run: () => { pistol.visible = true; playReloadClick('mag'); } },
     { at: 1100, run: () => playReloadClick('mag') },
     { at: 1800, run: () => playReloadClick('mag') },
@@ -164,7 +167,7 @@ export function createTrailer({ scene, camera, playerRoot, head, parachute, rig,
     { at: 3400, run: () => playReloadClick('mag') },
     { at: 5000, run: () => playReloadClick('mag') },
     { at: 5300, run: () => playBoltSlam() },
-    { at: 8800, run: () => startWind() },
+    { at: 8800, run: () => { stopRotor(); startWind(); } },
     { at: 13100, run: () => { parachute.visible = true; stopWind(); playParachuteOpen(); } },
     { at: 13600, run: () => { grenadeProp.visible = true; } },
     {
@@ -237,31 +240,30 @@ export function createTrailer({ scene, camera, playerRoot, head, parachute, rig,
   function actorPose(t, out) {
     if (t < 6000) {
       out.pos.set(0, 65, 8);
-      out.yaw = 0.62;
+      out.yaw = -1.2;
       return;
     }
     if (t < 8600) {
       const p = segment(t, 6000, 8600);
-      out.pos.set(Math.sin(p * Math.PI) * 1.1, 65 + Math.abs(Math.sin(t / 130)) * 0.1, lerp(8, 5.3, p));
-      out.yaw = Math.PI + (p - 0.5) * 0.25;
+      out.pos.set(lerp(0, 8.1, p), 65 + Math.abs(Math.sin(t / 130)) * 0.1, lerp(8, 0, p));
+      out.yaw = -Math.PI / 2 + (p - 0.5) * 0.2;
       return;
     }
     if (t < 9400) {
       const p = clamp01((t - 8600) / 800);
-      const cross = clamp01(p / 0.258);
-      out.pos.set(0, cross < 1 ? lerp(65, 67.15, smooth(cross)) : lerp(67.15, 69.3, smooth((p - 0.258) / 0.742)), lerp(5.3, 2.2, p));
-      out.yaw = Math.PI;
+      out.pos.set(lerp(8.1, 9.7, smooth(p)), 65 + Math.sin(p * Math.PI) * 0.3, lerp(0, -0.8, p));
+      out.yaw = -Math.PI / 2;
       return;
     }
     if (t < 11300) {
       const p = (t - 9400) / 1900;
-      out.pos.set(lerp(0, 1.2, p), 69.3 - 4.8 * p * p, lerp(2.2, -10.5, p));
+      out.pos.set(lerp(9.7, 7.5, p), 65 - 10 * p * p, lerp(-0.8, -4, p));
       out.yaw = Math.PI;
       return;
     }
     if (t < 13100) {
       const p = (t - 11300) / 1800;
-      out.pos.set(lerp(1.2, 2, p), 64.5 - 30 * p * p, lerp(-10.5, -11.5, p));
+      out.pos.set(lerp(7.5, 2, p), 55 - 20.5 * p * p, lerp(-4, -11.5, p));
       out.yaw = Math.PI;
       return;
     }
@@ -363,18 +365,18 @@ export function createTrailer({ scene, camera, playerRoot, head, parachute, rig,
     let fov = 58;
     if (t < 3000) {
       const p = segment(t, 0, 3000);
-      camPos.set(lerp(2.4, 1.7, p), lerp(66.8, 66.5, p), lerp(10.9, 10.3, p));
-      camLook.set(0.15, 66.9, 8);
+      camPos.set(lerp(3.4, 2.6, p), lerp(66.95, 66.6, p), lerp(6.3, 5.5, p));
+      camLook.set(0.2, 66.6, 7.9);
       fov = 54;
     } else if (t < 6000) {
       const p = segment(t, 3000, 6000);
       const angle = lerp(0.85, 2.15, p);
-      camPos.set(Math.sin(angle) * 3.4, 66.35 + Math.sin(p * Math.PI) * 0.4, 8 + Math.cos(angle) * 3.4);
-      camLook.set(0, 66.35, 8);
+      camPos.set(Math.sin(angle) * 3.2, 66.35 + Math.sin(p * Math.PI) * 0.4, 5.6 + Math.cos(angle) * 2.6);
+      camLook.set(0, 66.35, 7.4);
       fov = 50;
     } else if (t < 8600) {
       const p = segment(t, 6000, 8600);
-      tmpA.set(lerp(4.2, -3.8, p), lerp(0.9, 1.5, p), lerp(2.6, -2.4, p));
+      tmpA.set(lerp(4.2, -3.8, p), lerp(0.9, 1.5, p), lerp(-1.5, -2.6, p));
       camPos.copy(playerRoot.position).add(tmpA);
       camLook.copy(playerRoot.position).add(tmpB.set(0, 1.2, 0));
       fov = 60;
@@ -437,6 +439,7 @@ export function createTrailer({ scene, camera, playerRoot, head, parachute, rig,
   }
 
   function restore() {
+    stopRotor();
     stopWind();
     for (const effect of fx) scene.remove(effect.mesh);
     fx = [];

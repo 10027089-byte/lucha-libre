@@ -108,3 +108,22 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 #cinema-final.show { opacity: 1; }
 #cinema-skip { position: absolute; top: calc(12vh + 14px); right: 18px; pointer-events: auto; background: #0b122088; color: #cbd5e1; border: 1px solid #ffffff40; border-radius: 10px; padding: 6px 12px; font-size: .8rem; cursor: pointer; }
 #cinema-skip:hover { background: #ffffff22; }
+
+/* Transición cinematográfica rojo-negra de muerte (1.8s) */
+#death-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+  opacity: 0;
+  background:
+    radial-gradient(circle at 50% 46%, rgba(190, 18, 18, 0.5) 0%, rgba(90, 0, 0, 0.72) 38%, rgba(0, 0, 0, 0.97) 82%);
+  transition: opacity 0.1s linear;
+}
+#death-overlay.active {
+  animation: deathPulse 0.9s ease-in-out infinite;
+}
+@keyframes deathPulse {
+  0%, 100% { filter: brightness(0.92); }
+  50% { filter: brightness(1.22); }
+}

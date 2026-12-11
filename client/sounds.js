@@ -280,3 +280,73 @@ export function playEpicChord() {
   tone({ type: 'sine', freq: 130.81, duration: 3, volume: 0.2 });
   burst({ duration: 1.4, volume: 0.08, freq: 2600, freqEnd: 600, q: 0.6 });
 }
+
+let rotor = null;
+
+export function startRotor() {
+  const ctxRef = audio();
+  if (!ctxRef || muted || rotor) return;
+  const thump = ctxRef.createOscillator();
+  thump.type = 'sawtooth';
+  thump.frequency.value = 31;
+  const sub = ctxRef.createOscillator();
+  sub.type = 'triangle';
+  sub.frequency.value = 62;
+  const thumpGain = ctxRef.createGain();
+  thumpGain.gain.value = 0.5;
+  const chop = ctxRef.createOscillator();
+  chop.type = 'sine';
+  chop.frequency.value = 11.5;
+  const chopGain = ctxRef.createGain();
+  chopGain.gain.value = 0.42;
+  chop.connect(chopGain).connect(thumpGain.gain);
+  const airSrc = ctxRef.createBufferSource();
+  airSrc.buffer = noise(ctxRef);
+  airSrc.loop = true;
+  const airFilter = ctxRef.createBiquadFilter();
+  airFilter.type = 'lowpass';
+  airFilter.frequency.value = 420;
+  const airGain = ctxRef.createGain();
+  airGain.gain.value = 0.12;
+  const master = ctxRef.createGain();
+  master.gain.setValueAtTime(0.0001, ctxRef.currentTime);
+  master.gain.exponentialRampToValueAtTime(0.15, ctxRef.currentTime + 1.2);
+  thump.connect(thumpGain).connect(master);
+  sub.connect(thumpGain);
+  airSrc.connect(airFilter).connect(airGain).connect(master);
+  master.connect(musicOutput(ctxRef));
+  thump.start();
+  sub.start();
+  chop.start();
+  airSrc.start();
+  rotor = { thump, sub, chop, airSrc, master };
+}
+
+export function stopRotor() {
+  if (!rotor) return;
+  const { thump, sub, chop, airSrc, master } = rotor;
+  rotor = null;
+  const ctxRef = audio();
+  if (!ctxRef) {
+    try { thump.stop(); sub.stop(); chop.stop(); airSrc.stop(); } catch {}
+    return;
+  }
+  try {
+    master.gain.cancelScheduledValues(ctxRef.currentTime);
+    master.gain.setValueAtTime(Math.max(0.0001, master.gain.value), ctxRef.currentTime);
+    master.gain.exponentialRampToValueAtTime(0.0008, ctxRef.currentTime + 0.6);
+    thump.stop(ctxRef.currentTime + 0.65);
+    sub.stop(ctxRef.currentTime + 0.65);
+    chop.stop(ctxRef.currentTime + 0.65);
+    airSrc.stop(ctxRef.currentTime + 0.65);
+  } catch {
+    try { thump.stop(); sub.stop(); chop.stop(); airSrc.stop(); } catch {}
+  }
+}
+
+export function playHeartbeat() {
+  tone({ type: 'sine', freq: 64, freqEnd: 38, duration: 0.16, volume: 0.5 });
+  tone({ type: 'sine', freq: 56, freqEnd: 34, duration: 0.2, volume: 0.42, delay: 0.28 });
+  tone({ type: 'sine', freq: 60, freqEnd: 36, duration: 0.16, volume: 0.38, delay: 0.85 });
+  tone({ type: 'sine', freq: 52, freqEnd: 32, duration: 0.2, volume: 0.3, delay: 1.12 });
+}

@@ -10,6 +10,10 @@ import { createMovimientos, trySlide, tryDash, SLIDE_SPEED, DASH_SPEED } from '.
 import * as Boxity from './boxity.js';
 import './styles.css';
 
+const deathOverlay = document.createElement('div');
+deathOverlay.id = 'death-overlay';
+document.body.appendChild(deathOverlay);
+
 const canvas = document.querySelector('#world');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -49,8 +53,95 @@ const floor = (parent, size, color, y) => {
 const skyGroup = new THREE.Group();
 const townGroup = new THREE.Group();
 scene.add(skyGroup, townGroup);
-floor(skyGroup, [18, 18], 0x68c8b3, 65);
-box(skyGroup, [18, 1.1, 18], 0xe6f8ff, [0, 64.35, 0]);
+floor(skyGroup, [18, 18], 0x4a5560, 65);
+box(skyGroup, [18, 1.1, 18], 0x39424e, [0, 64.35, 0]);
+// Helicóptero de Despliegue Táctico: la cabina (18x18) es el lobby, con
+// compuerta lateral abierta en +x y tiendas dentro.
+const heliStripeMat = mat(0x2e6dd8);
+box(skyGroup, [18, 3.2, 0.5], 0x39424e, [0, 66.6, -8.9]);
+box(skyGroup, [0.5, 3.2, 17.8], 0x39424e, [-8.9, 66.6, 0]);
+box(skyGroup, [0.5, 3.2, 6.3], 0x39424e, [8.9, 66.6, -5.75]);
+box(skyGroup, [0.5, 3.2, 6.3], 0x39424e, [8.9, 66.6, 5.75]);
+box(skyGroup, [18, 0.35, 18], 0x39424e, [0, 68.35, 0]);
+box(skyGroup, [13.5, 1.05, 0.14], 0x9fd8ef, [0, 67.15, -8.6]);
+box(skyGroup, [0.14, 1.05, 12.5], 0x9fd8ef, [-8.6, 67.15, 0]);
+box(skyGroup, [0.14, 1.05, 4.2], 0x9fd8ef, [8.6, 67.15, -6.3]);
+box(skyGroup, [0.14, 1.05, 4.2], 0x9fd8ef, [8.6, 67.15, 6.3]);
+box(skyGroup, [0.6, 4, 0.35], heliStripeMat, [8.9, 66.9, -2.7]);
+box(skyGroup, [0.6, 4, 0.35], heliStripeMat, [8.9, 66.9, 2.7]);
+box(skyGroup, [0.35, 0.35, 5.4], 0xff5741, [8.9, 68.1, 0]);
+box(skyGroup, [0.24, 0.5, 17.4], heliStripeMat, [-9.1, 67.5, 0]);
+box(skyGroup, [0.24, 0.5, 6], heliStripeMat, [9.1, 67.5, -5.7]);
+box(skyGroup, [0.24, 0.5, 6], heliStripeMat, [9.1, 67.5, 5.7]);
+box(skyGroup, [6, 2.3, 2.4], 0x39424e, [0, 66.35, 10.1]);
+box(skyGroup, [4.4, 1.15, 0.3], 0x9fd8ef, [0, 66.95, 11.25]);
+box(skyGroup, [1.1, 1.1, 12.2], 0x39424e, [0, 66.9, -15.1]);
+box(skyGroup, [0.3, 2.7, 1.5], heliStripeMat, [0, 68.1, -20.7]);
+box(skyGroup, [0.2, 0.45, 3.6], 0x39424e, [0, 69.1, -20.3]);
+for (const side of [-3.7, 3.7]) {
+  box(skyGroup, [0.32, 0.32, 13.5], 0x565e69, [side, 63.5, 0.4]);
+  box(skyGroup, [0.16, 1.3, 0.16], 0x565e69, [side, 64.2, 3.4]);
+  box(skyGroup, [0.16, 1.3, 0.16], 0x565e69, [side, 64.2, -2.6]);
+}
+box(skyGroup, [0.55, 1.1, 0.55], 0x23282f, [0, 69.05, 0]);
+const heliRotorMain = new THREE.Group();
+for (let bladeIndex = 0; bladeIndex < 4; bladeIndex += 1) {
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.08, 11.2), mat(0x1d2126));
+  const bladeAngle = bladeIndex * Math.PI / 2;
+  blade.position.set(Math.sin(bladeAngle) * 5.4, 0, Math.cos(bladeAngle) * 5.4);
+  blade.rotation.y = bladeAngle;
+  blade.castShadow = true;
+  heliRotorMain.add(blade);
+}
+heliRotorMain.position.set(0, 69.65, 0);
+skyGroup.add(heliRotorMain);
+const heliRotorTail = new THREE.Group();
+for (const tailSide of [-1, 1]) {
+  const tailBlade = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.3, 0.28), mat(0x1d2126));
+  tailBlade.position.y = tailSide * 1.05;
+  heliRotorTail.add(tailBlade);
+}
+heliRotorTail.position.set(0.62, 67.7, -20.7);
+skyGroup.add(heliRotorTail);
+function makeHeliShell(accentColor) {
+  const shell = new THREE.Group();
+  box(shell, [3.4, 2.6, 7.5], 0x39424e, [0, 2.6, 0]);
+  box(shell, [2.6, 1.5, 2.1], 0x9fd8ef, [0, 3.35, 4.1]);
+  box(shell, [0.8, 0.8, 6.5], 0x39424e, [0, 3.0, -6.2]);
+  box(shell, [0.25, 2.2, 1.2], accentColor, [0, 4.3, -9]);
+  box(shell, [0.2, 0.45, 3.4], 0x39424e, [0, 5.0, -8.6]);
+  box(shell, [0.4, 0.9, 0.4], 0x23282f, [0, 4.35, 0]);
+  box(shell, [4.2, 0.5, 0.9], accentColor, [0, 3.3, 0.2]);
+  for (const skidSide of [-1.3, 1.3]) {
+    box(shell, [0.18, 0.18, 6.2], 0x565e69, [skidSide, 0.95, 0.2]);
+    box(shell, [0.14, 1.2, 0.14], 0x565e69, [skidSide, 1.55, 2.1]);
+    box(shell, [0.14, 1.2, 0.14], 0x565e69, [skidSide, 1.55, -1.7]);
+  }
+  const shellMain = new THREE.Group();
+  for (let shellBlade = 0; shellBlade < 4; shellBlade += 1) {
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.06, 8.2), mat(0x1d2126));
+    const bladeAngle = shellBlade * Math.PI / 2;
+    blade.position.set(Math.sin(bladeAngle) * 4, 0, Math.cos(bladeAngle) * 4);
+    blade.rotation.y = bladeAngle;
+    shellMain.add(blade);
+  }
+  shellMain.position.y = 4.95;
+  shell.add(shellMain);
+  const shellTail = new THREE.Group();
+  for (const shellTailSide of [-1, 1]) {
+    const shellTailBlade = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.9, 0.24), mat(0x1d2126));
+    shellTailBlade.position.y = shellTailSide * 0.9;
+    shellTail.add(shellTailBlade);
+  }
+  shellTail.position.set(0.55, 4.2, -9);
+  shell.add(shellTail);
+  return { group: shell, main: shellMain, tail: shellTail };
+}
+const heliBlue = makeHeliShell(0x2e6dd8);
+heliBlue.group.position.set(27, 60.5, -6);
+heliBlue.group.rotation.y = 0.55;
+heliBlue.group.visible = false;
+scene.add(heliBlue.group);
 
 function makeCloud(x, y, z, scale = 1) {
   const cloud = new THREE.Group();
@@ -81,21 +172,6 @@ const bagTop = new THREE.Mesh(new THREE.SphereGeometry(0.4, 16, 10), mat(0x913a3
 bagTop.position.set(-7, 67.05, 5);
 skyGroup.add(bagTop);
 box(skyGroup, [1, 0.12, 0.12], 0x777b83, [-7, 67.17, 5]);
-
-// Único Aro Dorado del lobby, apoyado sobre su pedestal: se activa con [E].
-const jumpRing = new THREE.Group();
-const goldenRing = new THREE.Mesh(
-  new THREE.TorusGeometry(1.6, 0.18, 12, 40),
-  new THREE.MeshStandardMaterial({ color: 0xffd24b, emissive: 0xd9a441, emissiveIntensity: 0.9, roughness: 0.3, metalness: 0.6 }),
-);
-goldenRing.position.y = 2.15;
-jumpRing.add(goldenRing);
-box(jumpRing, [1.7, 0.26, 1.7], 0x8a6238, [0, 0.13, 0]);
-box(jumpRing, [1.2, 0.2, 1.2], 0x6b4a2f, [0, 0.36, 0]);
-box(jumpRing, [0.16, 1.2, 0.16], 0x5d4025, [-1.5, 1.1, 0]);
-box(jumpRing, [0.16, 1.2, 0.16], 0x5d4025, [1.5, 1.1, 0]);
-jumpRing.position.set(0, 65, 4.5);
-skyGroup.add(jumpRing);
 
 const SKY_SHOPS = [
   { shop: 'guns', x: -6, z: -6.5, accent: '#7ec8ff', title: '🏪 ARMERÍA' },
@@ -133,15 +209,18 @@ function makeSignTexture(title, accent) {
 
 for (const stall of SKY_SHOPS) {
   const group = new THREE.Group();
-  box(group, [3.4, 1.05, 1.1], 0x6b4a2f, [0, 0.52, 0]);
-  box(group, [3.6, 0.12, 1.3], 0x8a6238, [0, 1.1, 0]);
-  for (const side of [-1, 1]) box(group, [0.14, 2.6, 0.14], 0x5d4025, [side * 1.6, 1.3, -0.4]);
-  box(group, [3.8, 0.14, 1.6], 0x31527d, [0, 2.7, -0.1]);
+  box(group, [2.9, 1.0, 1.9], 0x5d6b52, [0, 0.5, 0]);
+  box(group, [2.9, 1.0, 1.9], 0x66755a, [0, 1.5, 0]);
+  box(group, [2.7, 0.9, 1.7], 0x55634b, [0, 2.45, 0]);
+  for (const [cornerX, cornerZ] of [[-1.2, -0.7], [1.2, -0.7], [-1.2, 0.7], [1.2, 0.7]]) {
+    box(group, [0.16, 0.16, 0.16], 0x2f3628, [cornerX, 2.98, cornerZ]);
+  }
   const sign = new THREE.Mesh(
     new THREE.PlaneGeometry(3.1, 1),
     new THREE.MeshBasicMaterial({ map: makeSignTexture(stall.title, stall.accent), side: THREE.DoubleSide }),
   );
-  sign.position.set(0, 2.05, 0.35);
+  sign.position.set(0, 3.55, 0.1);
+  sign.rotation.x = -0.22;
   group.add(sign);
   group.position.set(stall.x, 65, stall.z);
   skyGroup.add(group);
@@ -458,7 +537,7 @@ const PLAYER_RADIUS = 0.45;
 const boxColliders = [];
 const cylColliders = [];
 for (const stall of SKY_SHOPS) {
-  boxColliders.push({ minX: stall.x - 1.7, maxX: stall.x + 1.7, minZ: stall.z - 0.55, maxZ: stall.z + 0.55, bottom: 65, top: 66.65 });
+  boxColliders.push({ minX: stall.x - 1.5, maxX: stall.x + 1.5, minZ: stall.z - 1.0, maxZ: stall.z + 1.0, bottom: 65, top: 68.1 });
 }
 boxColliders.push({ minX: -1.7, maxX: 1.7, minZ: 10.3, maxZ: 13.7, bottom: 0, top: 0.9 });
 for (const benchX of [-4.6, 4.6]) {
@@ -931,6 +1010,8 @@ function setGameMode(mode) {
   persist();
   if (ui.modeFfa) ui.modeFfa.classList.toggle('active', mode === 'ffa');
   if (ui.modeTeams) ui.modeTeams.classList.toggle('active', mode === 'teams');
+  if (heliBlue) heliBlue.group.visible = mode === 'teams';
+  heliStripeMat.color.setHex(mode === 'teams' ? 0xc23b3b : 0x2e6dd8);
   showToast(mode === 'teams' ? '\ud83d\udd34\ud83d\udd35 Modo Equipos: rojo vs azul, sin fuego amigo.' : '\u2694\ufe0f Modo Todos contra Todos seleccionado.');
 }
 
@@ -942,6 +1023,8 @@ function startRound() {
   roundKills = new Map([['player', 0]]);
   others.forEach((bot, index) => {
     bot.team = profile.gameMode === 'teams' ? (index % 2 === 0 ? 'blue' : 'red') : null;
+    if (heliBlue) heliBlue.group.visible = profile.gameMode === 'teams';
+    heliStripeMat.color.setHex(profile.gameMode === 'teams' ? 0xc23b3b : 0x2e6dd8);
     bot.displayColor = profile.gameMode === 'teams'
       ? (bot.team === 'red' ? 0xc23b3b : 0x2e6dd8)
       : (bot.baseColor ?? 0xb94f51);
@@ -1404,7 +1487,7 @@ function refreshHud() {
   ui.bombs.textContent = profile.supplies[profile.explosiveId] ?? 0;
   ui.shield.textContent = profile.shield ?? 0;
   ui.rebirths.textContent = profile.rebirths;
-  ui.zone.textContent = zone === 'sky' ? 'Lobby en el Cielo · y = 65' : 'Pueblo-Ciudad · y = 0';
+  ui.zone.textContent = zone === 'sky' ? '🚁 Helicóptero de Despliegue' : 'Pueblo-Ciudad · y = 0';
   const gun = currentGun();
   const gunAmmo = gun ? profile.ammo[gun.id] : null;
   ui.ammo.textContent = gunAmmo ? `${gunAmmo.mag} / ${gunAmmo.reserve}` : '—';
@@ -1538,18 +1621,20 @@ function changeZone(nextZone) {
   parachute.visible = false;
   if (nextZone === 'town') {
     startRound();
+    sounds.stopRotor();
     localRoot.position.set(0, 0, 10);
     verticalVelocity = 0;
     grounded = true;
     fallPeakY = 0;
     showToast(fightOpen ? '¡El Todos contra Todos ha comenzado!' : 'Modo práctica: 4 bots te esperan en el pueblo.');
   } else {
-    localRoot.position.set(0, 65, 8);
+    localRoot.position.set(0, 65, 6);
     verticalVelocity = 0;
     grounded = true;
     fallPeakY = 65;
     profile.health = profile.maxHealth;
-    showToast('Has vuelto al Lobby en el Cielo.');
+    sounds.startRotor();
+    showToast('De vuelta en el helicóptero de despliegue.');
   }
   refreshHud();
 }
@@ -1806,6 +1891,8 @@ function takeDamage(amount, sourcePos = null) {
     creditNearestBot();
     dying = true;
     deathStartAt = performance.now();
+    sounds.playHeartbeat();
+    deathOverlay.classList.add('active');
     if (vision.rig.rig) vision.rig.rig.visible = false;
     showToast('\ud83d\udc80 \u00a1Noqueado! Soltando el arma...');
   }
@@ -2396,9 +2483,9 @@ function interact() {
     showToast(`Entrenamiento: Fuerza ${profile.strength} · Salud máxima ${profile.maxHealth}`);
     return;
   }
-  if (zone === 'sky' && Math.hypot(localRoot.position.x, localRoot.position.z - 4.5) < 2.6) {
+  if (zone === 'sky' && Math.hypot(localRoot.position.x - 8.4, localRoot.position.z) < 3.0) {
     if (fightOpen || practiceMode) launchToTown();
-    else showToast('⏳ El aro se activará cuando haya 3 luchadores.');
+    else showToast('⏳ La compuerta se abre cuando haya 3 luchadores.');
     return;
   }
   if (zone === 'town') {
@@ -3073,18 +3160,23 @@ function animate() {
     if (!deathStartAt || now - deathStartAt > 3000) {
       dying = false;
       camera.rotation.z = 0;
+      deathOverlay.classList.remove('active');
+      deathOverlay.style.opacity = '0';
       if (vision.rig.rig) vision.rig.rig.visible = true;
       respawn();
       return;
     }
-    const t = Math.min(1, (now - deathStartAt) / 1100);
-    const ease = t * t * (3 - 2 * t);
+    const fallT = Math.min(1, (now - deathStartAt) / 1100);
+    const ease = fallT * fallT * (3 - 2 * fallT);
     camera.rotation.z = ease * 0.5;
     camera.position.y = Math.max(0.42, camera.position.y - dt * 1.15);
+    deathOverlay.style.opacity = String(Math.min(1, fallT * 1.35));
     renderer.render(scene, camera);
-    if (now - deathStartAt >= 1100) {
+    if (now - deathStartAt >= 1800) {
       dying = false;
       camera.rotation.z = 0;
+      deathOverlay.classList.remove('active');
+      deathOverlay.style.opacity = '0';
       if (vision.rig.rig) vision.rig.rig.visible = true;
       respawn();
     }
@@ -3184,7 +3276,7 @@ function animate() {
     }
   }
   if (zone === 'sky' && (fightOpen || practiceMode)
-    && Math.hypot(localRoot.position.x, localRoot.position.z - 4.5) < 2.6
+    && Math.hypot(localRoot.position.x - 8.4, localRoot.position.z) < 3.0
     && now - ringHintAt > 4500) {
     ringHintAt = now;
     showToast('🟡 [E] Saltar al Pueblo');
@@ -3206,6 +3298,11 @@ function animate() {
   vision.rig.crouch = (vision.rig.crouch ?? 0) + ((crouching ? 1 : 0) - (vision.rig.crouch ?? 0)) * Math.min(1, dt * 8);
   vision.rig.air = (vision.rig.air ?? 0) + ((grounded ? 0 : 1) - (vision.rig.air ?? 0)) * Math.min(1, dt * 6);
   vision.rig.update(now);
+  if (zone === 'sky') sounds.startRotor();
+  heliRotorMain.rotation.y += dt * 26;
+  heliRotorTail.rotation.x += dt * 44;
+  heliBlue.main.rotation.y += dt * 26;
+  heliBlue.tail.rotation.x += dt * 44;
   updateBots(dt, now);
   updateBotGrenades(dt, now);
   updateBombs(dt, now);
