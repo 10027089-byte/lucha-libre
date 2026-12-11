@@ -5,28 +5,23 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <meta name="theme-color" content="#111827" />
     <title>Lucha Libre: Cielo y Ciudad</title>
-    <script type="module" crossorigin src="./assets/index-58L7OVE9.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-BOK_lFGw.css">
+    <script type="module" crossorigin src="./assets/index-4Z-YFG59.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DSbDJWg-.css">
   </head>
   <body>
     <main id="game">
       <canvas id="world" aria-label="Mundo de lucha libre"></canvas>
       <section id="hud" aria-live="polite">
         <div class="topline">
-          <strong id="room-count">1/16</strong>
-          <span id="room-status">⏳ Esperando jugadores: 1/3 mínimo para iniciar la pelea en el pueblo</span>
+          <strong id="room-count">👥 1/6</strong>
+          <span id="room-status">⏳ Esperando jugadores: 1/6 mínimo</span>
         </div>
         <div class="stats">
           <span>❤️ <b id="health">100 / 100</b></span>
-          <span>👊 Daño <b id="damage">8</b></span>
-          <span>💵 <b id="money">$0</b></span>
+          <span>💰 <b id="money">$0</b></span>
           <span>⚔️ <b id="kills">0</b></span>
-          <span>🏥 <b id="medkits">1</b></span>
-          <span>💣 <b id="bombs">1</b></span>
-          <span>🛡️ <b id="shield">0</b></span>
           <span id="ability">⚡ [F] —</span>
           <span>🎯 <b id="ammo">—</b></span>
-          <span><button id="rebirth" class="small-button">🔄 Renacer</button> <b id="rebirths">0</b></span>
           <span><button id="mute" class="small-button">🔊</button></span>
         </div>
         <div class="location">
@@ -41,16 +36,13 @@
         <div class="modal-card">
           <header>
             <h2 id="shop-title">Tienda</h2>
-            <div id="shop-cross-links" hidden>
-              <button id="shop-link-ammo" class="small-button">🧰 Munición</button>
-              <button id="shop-link-abilities" class="small-button">⚡ Habilidades</button>
-            </div>
             <button id="shop-close" class="small-button">✕</button>
           </header>
           <div id="shop-tabs"></div>
           <div id="shop-items"></div>
         </div>
       </div>
+
       <div id="quick-bar" aria-label="Acciones rápidas">
         <button class="quick-btn" data-action="slide">🛝<small>C</small></button>
         <button class="quick-btn" data-action="dash">💨<small>V</small></button>
@@ -58,22 +50,26 @@
         <button class="quick-btn" data-action="reload">🔄<small>R</small></button>
         <button class="quick-btn" data-action="ability">⚡<small>F</small></button>
       </div>
+
       <div id="mode-panel" hidden aria-label="Selector de modo de ronda">
-        <span>🎛️ Modo:</span>
+        <span>🎮 Modo:</span>
         <button id="mode-ffa" class="small-button">⚔️ Todos contra Todos</button>
         <button id="mode-teams" class="small-button">🔴🔵 Equipos</button>
         <button id="simulate-six" class="small-button">👥 Simular 6 Jugadores</button>
       </div>
+
       <div id="deploy-countdown" hidden>⏳ Iniciando partida en 0:10...</div>
+
       <div id="specialty-bar" aria-label="Especialidades de combate">
         <div id="spec-hint"></div>
         <div class="spec-row">
-          <button class="spec-card" data-spec="ammo"><span class="spec-icon">🎖️</span><span class="spec-name">Munición</span><span class="spec-key">F1</span></button>
+          <button class="spec-card active" data-spec="ammo"><span class="spec-icon">🎖️</span><span class="spec-name">Munición</span><span class="spec-key">F1</span></button>
           <button class="spec-card" data-spec="medic"><span class="spec-icon">🏥</span><span class="spec-name">Curador</span><span class="spec-key">F2</span></button>
           <button class="spec-card" data-spec="shield"><span class="spec-icon">🛡️</span><span class="spec-name">Apoyo</span><span class="spec-key">F3</span></button>
           <button class="spec-card" data-spec="scout"><span class="spec-icon">📡</span><span class="spec-name">Explorador</span><span class="spec-key">F4</span></button>
         </div>
       </div>
+
       <div id="hotbar">
         <div class="hotbar-slot" data-slot="melee"><span class="slot-key">1</span><span class="slot-icon">👊</span><span class="slot-name">Lucha</span><span class="slot-count"></span></div>
         <div class="hotbar-slot" data-slot="gun1"><span class="slot-key">2</span><span class="slot-icon">🔫</span><span class="slot-name">Pistolas</span><span class="slot-count"></span></div>
@@ -81,20 +77,29 @@
         <div class="hotbar-slot" data-slot="explosive"><span class="slot-key">4</span><span class="slot-icon">💣</span><span class="slot-name">Bombas</span><span class="slot-count"></span></div>
         <div class="hotbar-slot" data-slot="heal"><span class="slot-key">5</span><span class="slot-icon">🏥</span><span class="slot-name">Kit</span><span class="slot-count"></span></div>
       </div>
-      <button id="dev-simulate" class="small-button dev-only" hidden>Simular 3 luchadores</button>
-      <button id="training" class="action-button">Entrenar</button>
-      <button id="portal" class="action-button" hidden>Saltar al pueblo</button>
 
-      <div id="touch-controls" aria-label="Controles táctiles">
+      <div id="touch-controls" hidden aria-label="Controles táctiles">
         <div id="move-pad"><div id="joy-knob"></div></div>
-        <div id="fight-pad"><button data-action="slot">🔁</button><button data-action="ability">⚡</button><button data-supply="medkit">🩹</button><button data-supply="bomb">🧨</button><button data-action="parachute">🪂</button><button data-action="aim">🎯</button><button data-action="reload">🔄</button><button data-action="attack">👊</button><button data-action="interact">✋</button><button data-action="jump">⬆</button><button data-action="slide">🛝</button><button data-action="dash">💨</button></div>
+        <div id="fight-pad">
+          <button data-action="interact">✋</button>
+          <button data-action="parachute">🪂</button>
+          <button data-action="reload">🔄</button>
+          <button data-action="aim">🎯</button>
+          <button data-action="ability">⚡</button>
+          <button data-action="slide">🛝</button>
+          <button data-action="dash">💨</button>
+          <button data-action="jump">⬆</button>
+          <button data-action="attack">👊</button>
+        </div>
       </div>
+
       <canvas id="minimap" width="150" height="150" aria-label="Minimapa"></canvas>
       <div id="damage-vignette"></div>
       <div id="damage-indicator"></div>
       <div id="crosshair"><span></span><span></span><span></span><span></span></div>
       <div id="toast" role="status"></div>
     </main>
+
     <div id="podium" class="modal" hidden>
       <div class="modal-card">
         <header><h2>🏆 Podio de la Ronda</h2></header>
@@ -102,6 +107,7 @@
         <button id="podium-next" class="small-button">Siguiente ronda ▶</button>
       </div>
     </div>
+
     <script src="https://sdk.bloxity.io/v1/legion-sdk.min.js"></script>
   </body>
 </html>
