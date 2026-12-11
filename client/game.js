@@ -958,7 +958,7 @@ function applyBoxityAppearance() {
 }
 applyBoxityAppearance();
 let localRoot = local.root;
-localRoot.position.set(-38, 65, 3);
+localRoot.position.set(-38, 65, 0);
 let officialModel = null;
 try {
   const created = await Boxity.createCharacter(playerData.outfit);
@@ -2105,7 +2105,7 @@ function changeZone(nextZone) {
     fallPeakY = 0;
     showToast(fightOpen ? '¡El Todos contra Todos ha comenzado!' : 'Modo práctica: 4 bots te esperan en el pueblo.');
   } else {
-    localRoot.position.set(-38, 65, 3);
+    localRoot.position.set(-38, 65, 0);
     vision.yaw = 0;
     verticalVelocity = 0;
     grounded = true;
@@ -3241,7 +3241,7 @@ async function spawnRemoteAvatar(entry, index) {
   });
   const avatar = createAvatar(spec.shirt, spec.skin, spec);
   const angle = (index % 12) * (Math.PI / 6);
-  avatar.root.position.set(-38 + Math.sin(angle) * 4.5, 65, 3 + Math.cos(angle) * 4.5);
+  avatar.root.position.set(-38 + Math.sin(angle) * 4.5, 65, Math.cos(angle) * 4.5);
   avatar.root.rotation.y = angle + Math.PI;
   scene.add(avatar.root);
   let shown = avatar;
