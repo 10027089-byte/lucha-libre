@@ -925,7 +925,7 @@ const profile = {
   slot: ['melee', 'gun1', 'gun2', 'explosive', 'heal'].includes(saved.slot) ? saved.slot : 'gun1',
   ammo: Object.fromEntries(Object.entries(GUN_DEFAULTS).map(([gunId, defaults]) => [gunId, {
     mag: Math.min(defaults.mag, Math.max(0, Number(saved.ammo?.[gunId]?.mag ?? defaults.mag))) || 0,
-    reserve: Math.max(0, Number(saved.ammo?.[gunId]?.reserve ?? defaults.reserve)) || 0,
+    reserve: Math.max(120, Math.max(0, Number(saved.ammo?.[gunId]?.reserve ?? defaults.reserve)) || 0),
   }])),
 };
 profile.maxHealth = Math.max(100, profile.maxHealth);
@@ -958,26 +958,30 @@ function applyBoxityAppearance() {
 }
 applyBoxityAppearance();
 let localRoot = local.root;
-localRoot.position.set(0, 65, 8);
+localRoot.position.set(-38, 65, 3);
+let officialModel = null;
 try {
-  const officialModel = await Boxity.createCharacter(playerData.outfit);
-  if (officialModel?.isObject3D) {
-    officialModel.position.set(0, 65, 8);
-    scene.add(officialModel);
-    officialModel.traverse((child) => {
-      if ((child.isMesh || child.isSkinnedMesh) && /head|cara|face/i.test(String(child.name || ''))) {
-        child.visible = false;
-      }
+  const created = await Boxity.createCharacter(playerData.outfit);
+  if (created?.isObject3D) {
+    created.updateWorldMatrix(true, true);
+    const modelBox = new THREE.Box3().setFromObject(created);
+    const modelSize = new THREE.Vector3();
+    modelBox.getSize(modelSize);
+    if (modelSize.y > 0.01) created.scale.multiplyScalar(1.8 / modelSize.y);
+    created.position.set(0, 0, 0);
+    created.rotation.set(0, 0, 0);
+    created.traverse((child) => {
+      if ((child.isMesh || child.isSkinnedMesh) && /head|cara|face/i.test(String(child.name || ''))) child.visible = false;
     });
-    const officialBox = new THREE.Box3().setFromObject(officialModel);
-    const modelHeight = officialBox.max.y - officialModel.position.y;
-    const eyeHeight = modelHeight > 1.4 && modelHeight < 2.4 ? modelHeight * 0.92 : 1.62;
-    camera.position.set(0, eyeHeight, 0);
-    officialModel.add(camera);
-    local.root.visible = false;
-    localRoot = officialModel;
+    local.root.add(created);
+    for (const child of local.root.children) {
+      if (child === camera || child === created) continue;
+      child.visible = false;
+    }
+    officialModel = created;
   }
 } catch {}
+vision.yaw = 0;
 
 const parachute = new THREE.Group();
 const canopy = new THREE.Mesh(
@@ -1502,6 +1506,7 @@ function startRound() {
   showToast(profile.gameMode === 'teams'
     ? '\ud83d\udd34\ud83d\udd35 \u00a1Ronda de Equipos: 4:00 minutos!'
     : '\u2694\ufe0f \u00a1Ronda Todos contra Todos: 4:00 minutos!');
+  Boxity.reportStats({ kills: profile.kills, money: profile.money });
 }
 
 function updateTeamScore() {
@@ -1563,6 +1568,7 @@ function endRound(now) {
   podiumOpen = true;
   podiumAutoAt = now + 9000;
   if (ui.podium) ui.podium.hidden = false;
+  Boxity.reportStats({ kills: profile.kills, money: profile.money, wins: profile.rebirths });
 }
 
 function resumeNextRound() {
@@ -2099,13 +2105,14 @@ function changeZone(nextZone) {
     fallPeakY = 0;
     showToast(fightOpen ? '¡El Todos contra Todos ha comenzado!' : 'Modo práctica: 4 bots te esperan en el pueblo.');
   } else {
-    localRoot.position.set(0, 65, 6);
+    localRoot.position.set(-38, 65, 3);
+    vision.yaw = 0;
     verticalVelocity = 0;
     grounded = true;
     fallPeakY = 65;
     profile.health = profile.maxHealth;
     sounds.startRotor();
-    showToast('De vuelta en el helicóptero de despliegue.');
+    showToast('De vuelta en el Lobby del Cielo.');
   }
   refreshHud();
 }
@@ -3234,7 +3241,7 @@ async function spawnRemoteAvatar(entry, index) {
   });
   const avatar = createAvatar(spec.shirt, spec.skin, spec);
   const angle = (index % 12) * (Math.PI / 6);
-  avatar.root.position.set(Math.sin(angle) * 4.5, 65, 8 + Math.cos(angle) * 4.5);
+  avatar.root.position.set(-38 + Math.sin(angle) * 4.5, 65, 3 + Math.cos(angle) * 4.5);
   avatar.root.rotation.y = angle + Math.PI;
   scene.add(avatar.root);
   let shown = avatar;
@@ -3267,7 +3274,37 @@ Boxity.onPlayerLeave((remote) => {
     scene.remove(shown.root ?? shown.avatar?.root ?? shown);
     remoteAvatars.delete(id);
   }
+  remoteTargets.delete(id);
 });
+
+const remoteTargets = new Map();
+Boxity.onPlayerState?.((state) => {
+  const id = state?.id;
+  if (!id || id === playerData.id) return;
+  const position = state.position ?? {};
+  remoteTargets.set(id, {
+    x: Number(position.x) || 0,
+    y: Number(position.y) || 0,
+    z: Number(position.z) || 0,
+    yaw: Number(state.yaw) || 0,
+    crouch: Boolean(state.crouch),
+  });
+});
+
+function updateRemotes(dt) {
+  const blend = Math.min(1, dt * 8);
+  for (const [id, shown] of remoteAvatars) {
+    const root = shown.root ?? shown.avatar?.root ?? shown;
+    const target = remoteTargets.get(id);
+    if (!root || !target) continue;
+    root.position.lerp(new THREE.Vector3(target.x, target.y, target.z), blend);
+    let yawDelta = target.yaw - root.rotation.y;
+    yawDelta = Math.atan2(Math.sin(yawDelta), Math.cos(yawDelta));
+    root.rotation.y += yawDelta * blend;
+    const targetScaleY = target.crouch ? 0.7 : 1;
+    root.scale.y += (targetScaleY - root.scale.y) * blend;
+  }
+}
 
 function applySettings(settings = {}) {
   if (settings.volume !== undefined) sounds.setMasterVolume(settings.volume);
@@ -3873,12 +3910,17 @@ function animate() {
       if (effect.mesh.material.transparent) effect.mesh.material.opacity = Math.max(0, effect.mesh.material.opacity - dt * 1.4);
     }
   }
+  updateRemotes(dt);
   if (now - lastStateSent > 100) {
     Boxity.sendPlayerState({
       id: playerData?.id,
       position: { x: localRoot.position.x, y: localRoot.position.y, z: localRoot.position.z },
       health: profile.health,
       zone,
+      yaw: vision.yaw,
+      crouch: crouching,
+      shooting: attackHeld,
+      weaponId: profile.weaponId,
     });
     lastStateSent = now;
   }

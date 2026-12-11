@@ -116,7 +116,7 @@ export async function init() {
   if (S) {
     if (!sdkInited) {
       try {
-        await S.init?.({ gameSlug: GAME_SLUG });
+        await S.init?.({ gameId: GAME_SLUG, gameSlug: GAME_SLUG });
         sdkInited = true;
       } catch {}
     }
@@ -551,7 +551,7 @@ export function reportStats(stats = {}) {
   const statApi = S?.stats;
   for (const [name, value] of Object.entries(stats)) {
     if (value === undefined || value === null) continue;
-    const setter = statApi ? pickMethod(statApi, ['report', 'increment', 'set', 'track']) : null;
+    const setter = statApi ? pickMethod(statApi, ['report', 'send', 'increment', 'set', 'record', 'track']) : null;
     if (setter) {
       try {
         Promise.resolve(setter(name, value)).catch(() => {});
@@ -559,13 +559,59 @@ export function reportStats(stats = {}) {
     }
   }
   const board = S?.leaderboard;
-  const submit = board ? pickMethod(board, ['submit', 'report', 'setScore', 'update', 'post']) : null;
+  const submit = board ? pickMethod(board, ['submitScore', 'submit', 'report', 'setScore', 'update', 'post']) : null;
   if (submit) {
     try {
       Promise.resolve(submit(stats)).catch(() => {});
     } catch {}
   }
   return stats;
+}
+
+const stateListeners = new Set();
+let stateSdkHooked = false;
+function emitPlayerState(state) {
+  if (!state) return;
+  for (const listener of stateListeners) {
+    try {
+      listener(state);
+    } catch {}
+  }
+}
+async function hookPlayerStates() {
+  if (stateSdkHooked) return;
+  stateSdkHooked = true;
+  const S = await waitForSdk();
+  const game = S?.game;
+  if (game) {
+    for (const name of ['onPlayerState', 'onPlayerUpdate', 'onStateUpdate', 'onRemoteState']) {
+      const method = game[name];
+      if (typeof method !== 'function') continue;
+      try {
+        method.call(game, (state) => emitPlayerState(state));
+      } catch {}
+    }
+  }
+  setInterval(() => {
+    if (!stateListeners.size) return;
+    const source = S?.game ?? S?.api;
+    for (const name of ['getPlayerStates', 'getStates', 'getRoomState', 'getPlayersState']) {
+      const getter = source?.[name];
+      if (typeof getter !== 'function') continue;
+      try {
+        Promise.resolve(getter.call(source)).then((states) => {
+          if (Array.isArray(states)) for (const state of states) emitPlayerState(state);
+          else if (states && typeof states === 'object') emitPlayerState(states);
+        }).catch(() => {});
+      } catch {}
+      break;
+    }
+  }, 500);
+}
+export function onPlayerState(callback) {
+  if (typeof callback === 'function') stateListeners.add(callback);
+  hookPlayerStates();
+  return () => stateListeners.delete(callback);
 }
 
 if (typeof window !== 'undefined') {
@@ -593,6 +639,7 @@ if (typeof window !== 'undefined') {
     getSettings,
     onSettings,
     reportStats,
+    onPlayerState,
     reportEscape,
     showMenu,
     getOutfit,
