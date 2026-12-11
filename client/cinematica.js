@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
   playReloadClick,
   playBoltSlam,
+  playShot,
   startRotor,
   stopRotor,
   startWind,
@@ -12,8 +13,8 @@ import {
 } from './sounds.js';
 
 const STEP = 1000 / 40;
-const DURATION = 20000;
-const FLAG = 'lucha-libre:trailer-v1';
+const DURATION = 40000;
+const FLAG = 'lucha-libre:trailer-v2';
 
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const lerp = THREE.MathUtils.lerp;
@@ -23,7 +24,7 @@ const segment = (t, start, end) => smooth(clamp01((t - start) / (end - start)));
 
 const PISTOL_HOME = { x: 0.18, y: 1.3, z: 0.45 };
 const AK_HOME = { x: 0.2, y: 1.28, z: 0.45 };
-const KICKS = [1800, 5000, 5740];
+const KICKS = [1800, 5000, 5740, 27450, 27600, 27750, 30050, 30200, 30350];
 
 function makePropGun(length, height, color) {
   const group = new THREE.Group();
@@ -105,6 +106,8 @@ const LEFT_KEYS = [
   [5480, -0.05, 1.55, 0.3, 0.3, -0.6],
   [5750, -0.4, 1.52, 0.02, 0.35, 0.12],
   [6600, -0.4, 1.52, 0.02, 0.35, 0.12],
+  [7000, -0.3, 1.4, 0.06, 0.4, 0.0],
+  [7400, -0.4, 1.52, 0.02, 0.35, 0.12],
 ];
 
 const RIGHT_KEYS = [
@@ -116,6 +119,9 @@ const RIGHT_KEYS = [
   [6600, 0.36, 1.44, 0.14, 0.85, -0.2],
   [6900, 0.42, 1.45, 0.04, 0.25, -0.15],
 ];
+
+const GRENADE_LAND = v3(3, 0.35, -11);
+const GRENADE_LAND2 = v3(-4.5, 0.35, -7);
 
 export function createTrailer({ scene, camera, playerRoot, head, parachute, rig, onDone }) {
   const root = document.querySelector('#cinema');
@@ -131,8 +137,8 @@ export function createTrailer({ scene, camera, playerRoot, head, parachute, rig,
   let subtitlePhase = -1;
   let cameraParent = null;
   let cameraFov = camera.fov;
-  let grenadeMesh = null;
   let grenadeFlying = false;
+  let grenades = [];
   let fx = [];
 
   const pistol = makePropGun(0.34, 0.13, 0x33383f);
@@ -155,7 +161,64 @@ export function createTrailer({ scene, camera, playerRoot, head, parachute, rig,
   grenadeProp.visible = false;
   playerRoot.add(grenadeProp);
 
-  const GRENADE_LAND = v3(3, 0.35, -11);
+  function explode(at, born) {
+    playDeepExplosion();
+    const flash = new THREE.Mesh(
+      new THREE.SphereGeometry(0.6, 14, 10),
+      new THREE.MeshBasicMaterial({ color: 0xffc46b, transparent: true, opacity: 1 }),
+    );
+    flash.position.copy(at);
+    scene.add(flash);
+    fx.push({ mesh: flash, kind: 'flash', born, growth: 9, life: 0.45 });
+    for (let i = 0; i < 10; i += 1) {
+      const puff = new THREE.Mesh(
+        new THREE.SphereGeometry(0.7 + Math.random() * 0.7, 10, 8),
+        new THREE.MeshStandardMaterial({ color: 0x3c4048, transparent: true, opacity: 0.75, roughness: 1 }),
+      );
+      puff.position.copy(at).add(v3((Math.random() - 0.5) * 2.4, 0.3 + Math.random() * 0.6, (Math.random() - 0.5) * 2.4));
+      scene.add(puff);
+      fx.push({ mesh: puff, kind: 'smoke', born: born + Math.random() * 500, drift: v3((Math.random() - 0.5) * 0.8, 1.1 + Math.random() * 0.9, (Math.random() - 0.5) * 0.8) });
+    }
+  }
+
+  function muzzleFlash(born) {
+    const flash = new THREE.Mesh(
+      new THREE.SphereGeometry(0.2, 8, 6),
+      new THREE.MeshBasicMaterial({ color: 0xffe2a0, transparent: true, opacity: 1 }),
+    );
+    flash.position.copy(playerRoot.position).add(v3(0.3, 1.3, -0.2));
+    scene.add(flash);
+    fx.push({ mesh: flash, kind: 'flash', born, growth: 2.5, life: 0.16 });
+  }
+
+  function fireTracer(from, to, born) {
+    const geo = new THREE.BufferGeometry().setFromPoints([from, to]);
+    const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.95 }));
+    scene.add(line);
+    fx.push({ mesh: line, kind: 'tracer', born });
+  }
+
+  function burstVolley(born) {
+    muzzleFlash(born);
+    const from = playerRoot.position.clone().add(v3(0.3, 1.2, -0.2));
+    const targets = [v3(2, 0.7, -9), v3(5, 0.6, -14), v3(-3, 0.9, -6), v3(0, 1.4, -11.5)];
+    for (let i = 0; i < 3; i += 1) {
+      const to = targets[Math.floor(Math.random() * targets.length)];
+      fireTracer(from, to, born + i * 90);
+    }
+    playShot('ak27');
+  }
+
+  function throwGrenade(land, t) {
+    const mesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.16, 10, 8),
+      new THREE.MeshStandardMaterial({ color: 0x5a3a2a, roughness: 0.7, metalness: 0.3 }),
+    );
+    mesh.position.copy(playerRoot.position).add(v3(0, 1.4, 0));
+    scene.add(mesh);
+    grenades.push({ mesh, from: mesh.position.clone(), to: land, thrown: t });
+    grenadeFlying = true;
+  }
 
   const cues = [
     { at: 120, run: () => startRotor() },
@@ -167,53 +230,28 @@ export function createTrailer({ scene, camera, playerRoot, head, parachute, rig,
     { at: 3400, run: () => playReloadClick('mag') },
     { at: 5000, run: () => playReloadClick('mag') },
     { at: 5300, run: () => playBoltSlam() },
-    { at: 8800, run: () => { stopRotor(); startWind(); } },
-    { at: 13100, run: () => { parachute.visible = true; stopWind(); playParachuteOpen(); } },
-    { at: 13600, run: () => { grenadeProp.visible = true; } },
+    { at: 7000, run: () => playReloadClick('mag') },
+    { at: 19200, run: () => startWind() },
+    { at: 24000, run: () => { parachute.visible = true; stopWind(); playParachuteOpen(); } },
+    { at: 25500, run: () => { grenadeProp.visible = true; } },
+    { at: 26200, run: () => { grenadeProp.visible = false; throwGrenade(GRENADE_LAND, 26200); } },
+    { at: 26850, run: () => explode(GRENADE_LAND, 26850) },
+    { at: 27400, run: () => burstVolley(27400) },
+    { at: 27950, run: () => burstVolley(27950) },
+    { at: 29000, run: () => { grenadeProp.visible = true; } },
+    { at: 29600, run: () => { grenadeProp.visible = false; throwGrenade(GRENADE_LAND2, 29600); } },
+    { at: 30250, run: () => explode(GRENADE_LAND2, 30250) },
+    { at: 30550, run: () => burstVolley(30550) },
     {
-      at: 14300,
+      at: 32500,
       run: () => {
-        grenadeProp.visible = false;
-        grenadeMesh = new THREE.Mesh(
-          new THREE.SphereGeometry(0.16, 10, 8),
-          new THREE.MeshStandardMaterial({ color: 0x5a3a2a, roughness: 0.7, metalness: 0.3 }),
-        );
-        grenadeMesh.position.copy(playerRoot.position).add(v3(0, 1.4, 0));
-        scene.add(grenadeMesh);
-        grenadeFlying = true;
-      },
-    },
-    {
-      at: 15800,
-      run: () => {
-        playDeepExplosion();
-        const flash = new THREE.Mesh(
-          new THREE.SphereGeometry(0.6, 14, 10),
-          new THREE.MeshBasicMaterial({ color: 0xffc46b, transparent: true, opacity: 1 }),
-        );
-        flash.position.copy(GRENADE_LAND);
-        scene.add(flash);
-        fx.push({ mesh: flash, kind: 'flash', born: 15800 });
-        for (let i = 0; i < 10; i += 1) {
-          const puff = new THREE.Mesh(
-            new THREE.SphereGeometry(0.7 + Math.random() * 0.7, 10, 8),
-            new THREE.MeshStandardMaterial({ color: 0x3c4048, transparent: true, opacity: 0.75, roughness: 1 }),
-          );
-          puff.position.copy(GRENADE_LAND).add(v3((Math.random() - 0.5) * 2.4, 0.3 + Math.random() * 0.6, (Math.random() - 0.5) * 2.4));
-          scene.add(puff);
-          fx.push({ mesh: puff, kind: 'smoke', born: 15800 + Math.random() * 500, drift: v3((Math.random() - 0.5) * 0.8, 1.1 + Math.random() * 0.9, (Math.random() - 0.5) * 0.8) });
-        }
-      },
-    },
-    {
-      at: 17200,
-      run: () => {
+        if (final) final.textContent = '🔥 ¡LA BATALLA COMIENZA AHORA! ÚNETE A TU EQUIPO, CONQUISTA EL RING Y CONVIÉRTETE EN LEYENDA 🏆';
         final?.classList.add('show');
         playEpicChord();
       },
     },
     {
-      at: 17700,
+      at: 35200,
       run: () => {
         parachute.visible = false;
         for (let i = 0; i < 4; i += 1) {
@@ -223,57 +261,62 @@ export function createTrailer({ scene, camera, playerRoot, head, parachute, rig,
           );
           puff.position.copy(playerRoot.position).add(v3((Math.random() - 0.5) * 1.4, 0.2, (Math.random() - 0.5) * 1.4));
           scene.add(puff);
-          fx.push({ mesh: puff, kind: 'smoke', born: 17700, drift: v3((Math.random() - 0.5) * 1.2, 0.5, (Math.random() - 0.5) * 1.2) });
+          fx.push({ mesh: puff, kind: 'smoke', born: 35200, drift: v3((Math.random() - 0.5) * 1.2, 0.5, (Math.random() - 0.5) * 1.2) });
         }
       },
     },
-    { at: 19100, run: () => root?.classList.add('fade') },
+    { at: 39200, run: () => root?.classList.add('fade') },
   ];
 
   const SUBTITLES = [
     { at: 0, text: 'PREPÁRATE PARA EL COMBATE' },
-    { at: 6000, text: 'SALTA SIN MIEDO AL PUEBLO' },
-    { at: 11000, text: 'DOMINA EL CIELO Y LAS CALLES' },
-    { at: 16500, text: '' },
+    { at: 10200, text: 'ABORDA EL HELICÓPTERO DE DESPLIEGUE' },
+    { at: 18200, text: 'SALTA, DOMINA EL CIELO Y LAS CALLES' },
+    { at: 31800, text: '' },
   ];
 
   function actorPose(t, out) {
-    if (t < 6000) {
+    if (t < 10000) {
       out.pos.set(0, 65, 8);
-      out.yaw = -1.2;
+      out.yaw = 0;
       return;
     }
-    if (t < 8600) {
-      const p = segment(t, 6000, 8600);
-      out.pos.set(lerp(0, 8.1, p), 65 + Math.abs(Math.sin(t / 130)) * 0.1, lerp(8, 0, p));
-      out.yaw = -Math.PI / 2 + (p - 0.5) * 0.2;
+    if (t < 13600) {
+      const p = segment(t, 10000, 13600);
+      out.pos.set(lerp(0, 6.3, p), 65 + Math.abs(Math.sin(t / 130)) * 0.1, lerp(8, 2.2, p));
+      out.yaw = lerp(0, -Math.PI / 2, p);
       return;
     }
-    if (t < 9400) {
-      const p = clamp01((t - 8600) / 800);
-      out.pos.set(lerp(8.1, 9.7, smooth(p)), 65 + Math.sin(p * Math.PI) * 0.3, lerp(0, -0.8, p));
+    if (t < 18000) {
+      out.pos.set(6.3, 65 + Math.sin(t / 420) * 0.03, 2.2);
       out.yaw = -Math.PI / 2;
       return;
     }
-    if (t < 11300) {
-      const p = (t - 9400) / 1900;
-      out.pos.set(lerp(9.7, 7.5, p), 65 - 10 * p * p, lerp(-0.8, -4, p));
+    if (t < 19400) {
+      const p = smooth(clamp01((t - 18000) / 1400));
+      out.pos.set(lerp(6.3, 9.9, p), 65 + Math.sin(p * Math.PI) * 0.35, lerp(2.2, -0.9, p));
+      out.yaw = -Math.PI / 2;
+      return;
+    }
+    if (t < 24000) {
+      const p = (t - 19400) / 4600;
+      out.pos.set(lerp(9.9, 6.8, p), 65 - 27.5 * p * p, lerp(-0.9, -7.5, p));
+      out.yaw = Math.PI * 0.9;
+      return;
+    }
+    if (t < 32000) {
+      const p = (t - 24000) / 8000;
+      out.pos.set(lerp(6.8, 4, p), 37.5 - 33 * p, lerp(-7.5, -12.5, p));
       out.yaw = Math.PI;
       return;
     }
-    if (t < 13100) {
-      const p = (t - 11300) / 1800;
-      out.pos.set(lerp(7.5, 2, p), 55 - 20.5 * p * p, lerp(-4, -11.5, p));
+    if (t < 35200) {
+      const p = (t - 32000) / 3200;
+      out.pos.set(lerp(4, 4.4, p), Math.max(0, 4.5 - 4.5 * p), lerp(-12.5, -13, p));
       out.yaw = Math.PI;
       return;
     }
-    if (t < 17700) {
-      const p = clamp01((t - 13100) / 4600);
-      out.pos.set(lerp(2, 4, p), Math.max(0, 34.5 - 7.5 * ((t - 13100) / 1000)), lerp(-11.5, -13, p));
-      out.yaw = Math.PI;
-      return;
-    }
-    out.pos.set(4, 0, -13);
+    out.pos.set(4.4, 0, -13);
     out.yaw = Math.PI;
   }
 
@@ -290,7 +333,7 @@ export function createTrailer({ scene, camera, playerRoot, head, parachute, rig,
   const rightPose = { pos: v3(0, 0, 0), rx: 0, rz: 0 };
 
   function applyArms(t) {
-    const show = t < 6600;
+    const show = t < 10000;
     armL.visible = show;
     armR.visible = show;
     if (!show) return;
@@ -316,16 +359,33 @@ export function createTrailer({ scene, camera, playerRoot, head, parachute, rig,
     }
   }
 
+  function updateGrenades(t) {
+    for (const g of grenades) {
+      const p = clamp01((t - g.thrown) / 1100);
+      g.mesh.position.lerpVectors(g.from, g.to, p);
+      g.mesh.position.y += Math.sin(p * Math.PI) * 3;
+      g.mesh.rotation.x += 0.22;
+    }
+  }
+
   function updateFx(t) {
     for (let i = fx.length - 1; i >= 0; i -= 1) {
       const effect = fx[i];
       const age = (t - effect.born) / 1000;
       if (age < 0) continue;
       if (effect.kind === 'flash') {
-        effect.mesh.scale.setScalar(1 + age * 9);
-        effect.mesh.material.opacity = Math.max(0, 1 - age * 2.6);
-        if (age > 0.45) {
+        effect.mesh.scale.setScalar(1 + age * (effect.growth ?? 9));
+        effect.mesh.material.opacity = Math.max(0, 1 - (age / (effect.life ?? 0.45)) * 1.15);
+        if (age > (effect.life ?? 0.45)) {
           scene.remove(effect.mesh);
+          fx.splice(i, 1);
+        }
+      } else if (effect.kind === 'tracer') {
+        effect.mesh.material.opacity = Math.max(0, 0.95 - age * 4.5);
+        if (age > 0.22) {
+          scene.remove(effect.mesh);
+          effect.mesh.geometry.dispose();
+          effect.mesh.material.dispose();
           fx.splice(i, 1);
         }
       } else {
@@ -345,70 +405,64 @@ export function createTrailer({ scene, camera, playerRoot, head, parachute, rig,
   const camLook = v3(0, 0, 0);
   const tmpA = v3(0, 0, 0);
   const tmpB = v3(0, 0, 0);
+  const tmpC = v3(0, 0, 0);
 
   function apply(t) {
     actorPose(t, actor);
     playerRoot.position.copy(actor.pos);
     playerRoot.rotation.y = actor.yaw;
+    if (head) head.visible = t >= 10000;
     applyArms(t);
     applyWeapons(t);
-
-    if (grenadeFlying && grenadeMesh) {
-      const p = clamp01((t - 14300) / 1500);
-      tmpA.copy(playerRoot.position).add(v3(0, 1.4, 0));
-      grenadeMesh.position.lerpVectors(tmpA, GRENADE_LAND, p);
-      grenadeMesh.position.y += Math.sin(p * Math.PI) * 2;
-      grenadeMesh.rotation.x += 0.22;
-    }
+    updateGrenades(t);
     updateFx(t);
 
     let fov = 58;
-    if (t < 3000) {
-      const p = segment(t, 0, 3000);
-      camPos.set(lerp(3.4, 2.6, p), lerp(66.95, 66.6, p), lerp(6.3, 5.5, p));
-      camLook.set(0.2, 66.6, 7.9);
-      fov = 54;
-    } else if (t < 6000) {
-      const p = segment(t, 3000, 6000);
-      const angle = lerp(0.85, 2.15, p);
-      camPos.set(Math.sin(angle) * 3.2, 66.35 + Math.sin(p * Math.PI) * 0.4, 5.6 + Math.cos(angle) * 2.6);
-      camLook.set(0, 66.35, 7.4);
-      fov = 50;
-    } else if (t < 8600) {
-      const p = segment(t, 6000, 8600);
-      tmpA.set(lerp(4.2, -3.8, p), lerp(0.9, 1.5, p), lerp(-1.5, -2.6, p));
-      camPos.copy(playerRoot.position).add(tmpA);
+    if (t < 10000) {
+      const sway = Math.sin(t / 620) * 0.03;
+      camPos.copy(playerRoot.position).add(tmpA.set(0.02, 1.66 + sway * 0.4, -0.32));
+      camLook.copy(playerRoot.position).add(tmpB.set(0.12, 1.18 + sway, 1.6));
+      fov = 64;
+    } else if (t < 14000) {
+      const p = segment(t, 10000, 14000);
+      camPos.copy(playerRoot.position).add(tmpA.set(lerp(-3.1, -2.4, p), lerp(2.0, 1.75, p), lerp(2.8, 2.0, p)));
+      camLook.copy(playerRoot.position).add(tmpB.set(0, 1.15, 0));
+      fov = 58;
+    } else if (t < 18000) {
+      const p = segment(t, 14000, 18000);
+      camPos.set(lerp(10.5, 15.5, p), lerp(66.6, 69.2, p), lerp(5.5, -3.5, p));
+      camLook.lerpVectors(tmpC.set(6.3, 66.3, 2.2), tmpB.set(0, 67.5, -3), p);
+      fov = lerp(58, 66, p);
+    } else if (t < 19400) {
+      const p = segment(t, 18000, 19400);
+      camPos.copy(playerRoot.position).add(tmpA.set(lerp(3.6, 4.6, p), lerp(2.3, 2.0, p), lerp(4.2, 3.4, p)));
       camLook.copy(playerRoot.position).add(tmpB.set(0, 1.2, 0));
-      fov = 60;
-    } else if (t < 11300) {
-      const p = segment(t, 8600, 11300);
-      tmpA.set(lerp(3.2, 2.2, p), lerp(2.6, 1.8, p), lerp(5.5, 4, p));
-      camPos.copy(playerRoot.position).add(tmpA);
+      fov = 62;
+    } else if (t < 24000) {
+      const p = segment(t, 19400, 24000);
+      camPos.copy(playerRoot.position).add(tmpA.set(lerp(5.5, 4, p), lerp(3.2, 2.2, p), lerp(7.5, 5.5, p)));
       camLook.copy(playerRoot.position);
-      fov = 66;
-    } else if (t < 14300) {
-      const p = segment(t, 11300, 14300);
-      tmpA.set(lerp(8, 11, p), lerp(3, 2.5, p), lerp(11, 14, p));
-      camPos.copy(playerRoot.position).add(tmpA);
+      fov = 72;
+    } else if (t < 32000) {
+      camPos.copy(playerRoot.position).add(tmpA.set(4.6, 2.4, 6.2));
       camLook.copy(playerRoot.position);
+      if (t >= 26500 && t < 27700) {
+        camLook.lerp(GRENADE_LAND, 0.65);
+      } else if (t >= 29300 && t < 30500) {
+        camLook.lerp(GRENADE_LAND2, 0.65);
+      }
       fov = 68;
-    } else if (t < 16500) {
-      const p = segment(t, 14300, 15400);
-      tmpA.set(11, 2.5, 14);
-      camPos.copy(playerRoot.position).add(tmpA);
-      camLook.lerpVectors(playerRoot.position, GRENADE_LAND, p);
-      fov = 70;
     } else {
-      const p = segment(t, 16500, 20000);
-      const angle = lerp(2.2, 3.7, p);
-      const radius = lerp(6.5, 7.6, p);
+      const p = segment(t, 32000, 40000);
+      const angle = lerp(2.3, 3.9, p);
+      const radius = lerp(6.2, 7.4, p);
       camPos.set(
         playerRoot.position.x + Math.sin(angle) * radius,
-        playerRoot.position.y + lerp(1.6, 2.8, p),
+        playerRoot.position.y + lerp(1.7, 2.7, p),
         playerRoot.position.z + Math.cos(angle) * radius,
       );
       camLook.copy(playerRoot.position).add(tmpB.set(0, 1.35, 0));
-      fov = 52;
+      fov = 50;
     }
     camPos.x += Math.sin(t / 700) * 0.06;
     camPos.y += Math.sin(t / 560) * 0.05;
@@ -438,13 +492,24 @@ export function createTrailer({ scene, camera, playerRoot, head, parachute, rig,
     subtitle.classList.add('show');
   }
 
+  function clearFx() {
+    for (const effect of fx) {
+      scene.remove(effect.mesh);
+      if (effect.kind === 'tracer') {
+        effect.mesh.geometry.dispose();
+        effect.mesh.material.dispose();
+      }
+    }
+    fx = [];
+    for (const g of grenades) scene.remove(g.mesh);
+    grenades = [];
+    grenadeFlying = false;
+  }
+
   function restore() {
     stopRotor();
     stopWind();
-    for (const effect of fx) scene.remove(effect.mesh);
-    fx = [];
-    if (grenadeMesh) scene.remove(grenadeMesh);
-    grenadeMesh = null;
+    clearFx();
     playerRoot.remove(pistol, ak, grenadeProp, armL, armR);
     parachute.visible = false;
     if (head) head.visible = false;
@@ -500,7 +565,7 @@ export function createTrailer({ scene, camera, playerRoot, head, parachute, rig,
     last = null;
     cueIndex = 0;
     subtitlePhase = -1;
-    grenadeFlying = false;
+    clearFx();
     cameraFov = camera.fov;
     cameraParent = camera.parent;
     if (head) head.visible = true;

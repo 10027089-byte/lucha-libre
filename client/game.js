@@ -3144,7 +3144,7 @@ function animate() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const now = performance.now();
   if (trailer.active) {
-    if (trailerStartedAt && now - trailerStartedAt > 26000) {
+    if (trailerStartedAt && now - trailerStartedAt > 46000) {
       try { trailer.skip?.(); } catch {}
     } else {
       try {
