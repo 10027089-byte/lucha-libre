@@ -973,6 +973,12 @@ try {
     created.traverse((child) => {
       if ((child.isMesh || child.isSkinnedMesh) && /head|cara|face/i.test(String(child.name || ''))) child.visible = false;
     });
+    created.updateWorldMatrix(true, true);
+    const finalBox = new THREE.Box3().setFromObject(created);
+    const finalHeight = finalBox.max.y - finalBox.min.y;
+    if (!Number.isFinite(finalHeight) || finalHeight < 1.2 || finalHeight > 2.6) {
+      throw new Error(`official model height out of range: ${finalHeight}`);
+    }
     local.root.add(created);
     for (const child of local.root.children) {
       if (child === camera || child === created) continue;
@@ -980,7 +986,16 @@ try {
     }
     officialModel = created;
   }
-} catch {}
+} catch (err) {
+  console.warn('[Boxity] official character fallback to blocky avatar', err);
+  officialModel = null;
+}
+if (!officialModel) {
+  for (const child of local.root.children) {
+    if (child === camera) continue;
+    child.visible = true;
+  }
+}
 vision.yaw = 0;
 
 const parachute = new THREE.Group();
@@ -4027,12 +4042,28 @@ function frameUpdate() {
   renderer.render(scene, camera);
 }
 
-function animate() {
-  requestAnimationFrame(animate);
+function enforceFirstPersonCamera() {
+  if (camera.parent !== localRoot) {
+    localRoot.add(camera);
+    camera.position.set(0, 1.62, 0);
+    camera.rotation.set(0, 0, 0, 'YXZ');
+  }
+  if (camera.position.x !== 0 || camera.position.z !== 0) {
+    camera.position.x = 0;
+    camera.position.z = 0;
+  }
+  if (camera.position.y < 0.3 || camera.position.y > 2.2) camera.position.y = 1.62;
+  if (camera.rotation.z !== 0 && !dying) camera.rotation.z = 0;
   if (!Number.isFinite(camera.position.x + camera.position.y + camera.position.z)) {
     camera.position.set(0, 1.62, 0);
     camera.rotation.set(0, 0, 0, 'YXZ');
   }
+  if (vision.rig?.rig && !vision.rig.rig.visible) vision.rig.rig.visible = true;
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  enforceFirstPersonCamera();
   try {
     frameUpdate();
   } catch (err) {
