@@ -2934,6 +2934,22 @@ document.addEventListener('keyup', (event) => {
   if (event.code === 'KeyQ') setAction('attack', false);
 });
 window.addEventListener('blur', () => { keys.clear(); touchKeys.clear(); aimHeld = false; attackHeld = false; });
+
+let touchUiExplicit = false;
+function hasTouchInput() {
+  return (navigator.maxTouchPoints ?? 0) > 0 || 'ontouchstart' in window;
+}
+function refreshTouchUi() {
+  document.body.classList.toggle('touch-ui', touchUiExplicit || (hasTouchInput() && window.innerWidth <= 900));
+}
+window.addEventListener('touchstart', () => {
+  if (!hasTouchInput()) return;
+  touchUiExplicit = true;
+  refreshTouchUi();
+}, { passive: true, capture: true });
+window.addEventListener('resize', refreshTouchUi);
+refreshTouchUi();
+
 canvas.addEventListener('contextmenu', (event) => event.preventDefault());
 canvas.addEventListener('mousedown', () => {
   window.focus();

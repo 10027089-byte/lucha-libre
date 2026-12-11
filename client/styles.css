@@ -62,7 +62,7 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 #fight-pad [data-supply] { font-size: .95rem; background: #3c1f2ed9; }
 #touch-controls button { border: 1px solid #ffffff70; border-radius: 50%; background: #16263cd9; font-size: 1.15rem; }
 @media (pointer: coarse), (max-width: 720px) {
-  #touch-controls { display: flex; }
+  body.touch-ui #touch-controls { display: flex; }
   #quick-bar { bottom: 8px; left: 8px; }
   .quick-btn { width: 40px; height: 40px; font-size: .95rem; }
   #hotbar { bottom: 8px; transform: translateX(-50%) scale(.85); }
