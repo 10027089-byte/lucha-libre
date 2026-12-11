@@ -173,6 +173,28 @@ function buildLobby() {
     scene.add(label);
     lookLabels.push({ name: m.name, x: m.x, z: m.z });
   }
+
+  for (const [rx, rz, rw, rd] of [[-38, -12.7, 40, 0.5], [-38, 12.7, 40, 0.5], [-57.7, 0, 0.5, 26], [-18.3, 0, 0.5, 26]]) {
+    solid(rw, 1.05, rd, 0x3a4552, rx, LOBBY_Y + 0.52, rz);
+    const capColor = 0xf3c53d;
+    const capW = rw === 0.5 ? 0.7 : rw;
+    const capD = rd === 0.5 ? 0.7 : rd;
+    solid(capW, 0.16, capD, capColor, rx, LOBBY_Y + 1.12, rz, { collide: false });
+  }
+
+  const crateSpots = [
+    [-46, -6, 1.6, 0x8a6b3f], [-44.2, -6.4, 1.1, 0x9a7a4a], [-45.3, -4.9, 0.8, 0x7a5c33],
+    [-30, 7, 1.8, 0x8a6b3f], [-27.9, 7.4, 1.2, 0x9a7a4a],
+    [-33, -6, 1.4, 0x8a6b3f], [-50, 6, 1.5, 0x8a6b3f], [-25, -3, 1.1, 0x9a7a4a],
+  ];
+  for (const [cx, cz, size, color] of crateSpots) {
+    solid(size, size, size, color, cx, LOBBY_Y + size / 2, cz);
+  }
+
+  const tower = new THREE.Mesh(new THREE.BoxGeometry(1.4, 6.5, 1.4), new THREE.MeshStandardMaterial({ color: 0x4a5568, roughness: 0.6 }));
+  tower.position.set(-38, LOBBY_Y + 3.25, -4.5);
+  scene.add(tower);
+  addColliderBox(new THREE.Vector3(-38.7, LOBBY_Y, -5.2), new THREE.Vector3(-37.3, LOBBY_Y + 6.5, -3.8));
 }
 
 function buildTown() {
@@ -344,10 +366,13 @@ function currentWeaponId() {
   return player.activeItem[kind];
 }
 
+let everLocked = false;
+
 const visionHooks = {
   palette: Boxity.getAppearance(),
   sensitivity: 1,
   onLockChange: () => {
+    if (document.pointerLockElement) everLocked = true;
     keys.clear();
     attackHeld = false;
     player.aiming = false;
@@ -1013,7 +1038,8 @@ function updateInteract() {
     }
   }
   const camInfo = cameraReadout();
-  if (ui.roomStatus) ui.roomStatus.textContent = (nearInteract ? nearInteract.label + ' · ' : '') + camInfo;
+  const hint = everLocked ? '' : '🎥 Haz clic para capturar el mouse · WASD moverse · Shift correr · Espacio saltar · ';
+  if (ui.roomStatus) ui.roomStatus.textContent = hint + (nearInteract ? nearInteract.label + ' · ' : '') + camInfo;
 }
 
 function cameraReadout() {
@@ -2082,7 +2108,7 @@ function startEngine() {
   if (ui.roomCount) ui.roomCount.textContent = '👥 1/6';
   if (ui.roomStatus) ui.roomStatus.textContent = statusText();
   playerRoot.position.copy(SPAWN);
-  vision.vision.yaw = Math.PI / 2;
+  vision.vision.yaw = -Math.PI / 2;
   vision.applyLook();
   lastTime = performance.now();
   animate();

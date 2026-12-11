@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createFirstPersonRig } from './animations.js';
 
-const PITCH_LIMIT = 1.35;
+const PITCH_LIMIT = 1.484;
 
 export function createVision({ camera, playerRoot, head, canvas, hooks = {} }) {
   camera.position.set(0, 1.62, 0);
