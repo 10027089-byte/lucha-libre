@@ -51,9 +51,14 @@ function normalizeColor(value) {
 function extractAppearance(source) {
   if (!source || typeof source !== 'object') return null;
   const avatar = source.avatar && typeof source.avatar === 'object' ? source.avatar : source;
+  const armScale = Number(avatar.armScale ?? avatar.armSize ?? avatar.avatarScale ?? avatar.scale);
   return {
     skinColor: normalizeColor(avatar.skinColor ?? avatar.skin ?? avatar.skinTone ?? avatar.bodyColor),
     shirtColor: normalizeColor(avatar.shirtColor ?? avatar.shirt ?? avatar.sleeveColor ?? avatar.torsoColor ?? avatar.topColor),
+    sleeveColor: normalizeColor(avatar.sleeveColor ?? avatar.sleeve),
+    gloveColor: normalizeColor(avatar.gloveColor ?? avatar.gloves ?? avatar.glove),
+    pantsColor: normalizeColor(avatar.pantsColor ?? avatar.pants ?? avatar.legColor ?? avatar.legsColor),
+    armScale: Number.isFinite(armScale) && armScale > 0 ? Math.min(1.3, Math.max(0.8, armScale)) : null,
   };
 }
 
@@ -67,6 +72,10 @@ function upsertRoomPlayer(remote) {
     skinColor: appearance.skinColor,
     shirtColor: appearance.shirtColor,
   };
+  if (appearance.sleeveColor != null) entry.sleeveColor = appearance.sleeveColor;
+  if (appearance.gloveColor != null) entry.gloveColor = appearance.gloveColor;
+  if (appearance.pantsColor != null) entry.pantsColor = appearance.pantsColor;
+  if (appearance.armScale != null) entry.armScale = appearance.armScale;
   roomPlayers.set(remote.id, { ...(roomPlayers.get(remote.id) || {}), ...entry });
   return entry;
 }
@@ -121,8 +130,9 @@ export async function init() {
       outfitData = await S.avatar?.getOutfit?.();
     } catch {}
     const appearance = { ...extractAppearance(user), ...extractAppearance(outfitData) };
-    if (appearance.skinColor !== null && appearance.skinColor !== undefined) player.skinColor = appearance.skinColor;
-    if (appearance.shirtColor !== null && appearance.shirtColor !== undefined) player.shirtColor = appearance.shirtColor;
+    for (const key of ['skinColor', 'shirtColor', 'sleeveColor', 'gloveColor', 'pantsColor', 'armScale']) {
+      if (appearance[key] !== null && appearance[key] !== undefined) player[key] = appearance[key];
+    }
     try {
       const loader = pickMethod(S.api, ['loadData', 'getData', 'load', 'get']);
       const cloud = loader ? await loader('profile') : null;
@@ -357,6 +367,10 @@ export function getAppearance() {
   return {
     skinColor: player.skinColor ?? null,
     shirtColor: player.shirtColor ?? null,
+    sleeveColor: player.sleeveColor ?? null,
+    gloveColor: player.gloveColor ?? null,
+    pantsColor: player.pantsColor ?? null,
+    armScale: player.armScale ?? null,
     outfit: player.outfit ?? null,
   };
 }

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 const ARM_HOME = { x: 0.34, y: -0.3, z: -0.18 };
 const FIST_REACH = 0.6;
@@ -60,61 +61,65 @@ function toColor(value, fallback) {
 
 function makeDetailedArm(sleeveColor, mirror = false) {
   const limb = new THREE.Group();
-  const skin = new THREE.MeshStandardMaterial({ color: 0xe7b899, roughness: 0.82 });
+  const skin = new THREE.MeshStandardMaterial({ color: 0xe7b899, roughness: 0.72 });
   const cloth = new THREE.MeshStandardMaterial({ color: sleeveColor, roughness: 0.78 });
   const clothDark = new THREE.MeshStandardMaterial({ color: 0x24457a, roughness: 0.7 });
+  const glove = new THREE.MeshStandardMaterial({ color: 0xe7b899, roughness: 0.68 });
   const wrapWhite = new THREE.MeshStandardMaterial({ color: 0xf2ede0, roughness: 0.9 });
   const stripeRed = new THREE.MeshStandardMaterial({ color: 0xc03a2b, roughness: 0.6 });
   const stripeBlue = new THREE.MeshStandardMaterial({ color: 0x2f6fc4, roughness: 0.6 });
   const side = mirror ? -1 : 1;
 
   const forearmGroup = new THREE.Group();
-  const sleeve = part(new THREE.CapsuleGeometry(0.098, 0.16, 6, 14), cloth);
+  const sleeve = part(new RoundedBoxGeometry(0.2, 0.2, 0.3, 3, 0.07), cloth);
   sleeve.rotation.x = Math.PI / 2;
-  sleeve.position.z = -0.14;
+  sleeve.position.z = -0.16;
   forearmGroup.add(sleeve);
-  const cuff = part(new THREE.CylinderGeometry(0.104, 0.104, 0.045, 14), clothDark);
+  const shoulderPad = part(new RoundedBoxGeometry(0.22, 0.19, 0.12, 3, 0.06), cloth);
+  shoulderPad.rotation.x = Math.PI / 2;
+  shoulderPad.position.z = -0.02;
+  forearmGroup.add(shoulderPad);
+  const cuff = part(new RoundedBoxGeometry(0.21, 0.21, 0.055, 3, 0.05), clothDark);
   cuff.rotation.x = Math.PI / 2;
-  cuff.position.z = -0.26;
+  cuff.position.z = -0.34;
   forearmGroup.add(cuff);
 
-  const forearm = part(new THREE.CapsuleGeometry(0.072, 0.14, 6, 14), skin);
+  const forearm = part(new RoundedBoxGeometry(0.16, 0.16, 0.2, 3, 0.055), skin);
   forearm.rotation.x = Math.PI / 2;
-  forearm.position.z = -0.38;
+  forearm.position.z = -0.44;
   forearmGroup.add(forearm);
 
-  const wristband = part(new THREE.CylinderGeometry(0.066, 0.066, 0.07, 14), wrapWhite);
+  const wristband = part(new THREE.CylinderGeometry(0.075, 0.075, 0.07, 14), wrapWhite);
   wristband.rotation.x = Math.PI / 2;
-  wristband.position.z = -0.5;
+  wristband.position.z = -0.53;
   forearmGroup.add(wristband);
-  const stripe1 = part(new THREE.CylinderGeometry(0.068, 0.068, 0.014, 14), stripeRed);
+  const stripe1 = part(new THREE.CylinderGeometry(0.077, 0.077, 0.016, 14), stripeRed);
   stripe1.rotation.x = Math.PI / 2;
-  stripe1.position.z = -0.478;
+  stripe1.position.z = -0.508;
   forearmGroup.add(stripe1);
-  const stripe2 = part(new THREE.CylinderGeometry(0.068, 0.068, 0.014, 14), stripeBlue);
+  const stripe2 = part(new THREE.CylinderGeometry(0.077, 0.077, 0.016, 14), stripeBlue);
   stripe2.rotation.x = Math.PI / 2;
-  stripe2.position.z = -0.522;
+  stripe2.position.z = -0.552;
   forearmGroup.add(stripe2);
   limb.add(forearmGroup);
 
   const fistGroup = new THREE.Group();
   fistGroup.position.set(0, 0, -0.6);
-  const fist = part(new THREE.SphereGeometry(0.088, 16, 12), skin);
-  fist.scale.set(1, 0.92, 1.08);
+  const fist = part(new RoundedBoxGeometry(0.17, 0.15, 0.19, 3, 0.055), glove);
   fistGroup.add(fist);
   for (let knuckle = 0; knuckle < 4; knuckle += 1) {
-    const bump = part(new THREE.SphereGeometry(0.021, 10, 8), skin);
-    bump.position.set((-0.042 + knuckle * 0.028) * (mirror ? -1 : 1), 0.042, -0.055);
+    const bump = part(new THREE.SphereGeometry(0.022, 10, 8), glove);
+    bump.position.set((-0.046 + knuckle * 0.03) * (mirror ? -1 : 1), 0.05, -0.06);
     fistGroup.add(bump);
   }
   const thumb = new THREE.Group();
-  thumb.position.set(side * 0.072, 0.006, -0.028);
-  const thumbCapsule = part(new THREE.CapsuleGeometry(0.026, 0.05, 6, 10), skin);
+  thumb.position.set(side * 0.078, 0.004, -0.03);
+  const thumbCapsule = part(new THREE.CapsuleGeometry(0.028, 0.05, 6, 10), glove);
   thumbCapsule.rotation.x = Math.PI / 2;
   thumbCapsule.rotation.z = side * 0.55;
   thumb.add(thumbCapsule);
-  const thumbTip = part(new THREE.SphereGeometry(0.026, 10, 8), skin);
-  thumbTip.position.set(side * 0.018, 0, -0.052);
+  const thumbTip = part(new THREE.SphereGeometry(0.028, 10, 8), glove);
+  thumbTip.position.set(side * 0.02, 0, -0.054);
   thumb.add(thumbTip);
   fistGroup.add(thumb);
   limb.add(fistGroup);
@@ -123,7 +128,7 @@ function makeDetailedArm(sleeveColor, mirror = false) {
   limb.userData.fist = fistGroup;
   limb.userData.thumb = thumb;
   limb.userData.mirror = mirror;
-  limb.userData.materials = { skin, cloth, clothDark };
+  limb.userData.materials = { skin, cloth, clothDark, glove };
   return limb;
 }
 
@@ -150,14 +155,29 @@ export function createFirstPersonRig(camera, palette = null) {
 
   const setPalette = (appearance) => {
     const skinColor = toColor(appearance?.skinColor ?? appearance?.skin, 0xe7b899);
-    const sleeveColor = toColor(appearance?.shirtColor ?? appearance?.sleeve ?? appearance?.sleeveColor, 0x315d9c);
+    const sleeveColor = toColor(appearance?.sleeveColor ?? appearance?.shirtColor ?? appearance?.sleeve, 0x315d9c);
+    const gloveColor = appearance?.gloveColor != null
+      ? toColor(appearance.gloveColor, 0xe7b899)
+      : skinColor.clone();
     const darkColor = sleeveColor.clone().multiplyScalar(0.62);
+    const armScale = THREE.MathUtils.clamp(Number(appearance?.armScale) || 1, 0.8, 1.3);
     for (const arm of [leftArm, rightArm]) {
       const mats = arm.userData.materials;
       if (!mats) continue;
       mats.skin.color.copy(skinColor);
       mats.cloth.color.copy(sleeveColor);
       mats.clothDark.color.copy(darkColor);
+      mats.glove.color.copy(gloveColor);
+      const forearm = arm.userData.forearm;
+      if (forearm) {
+        forearm.scale.x = armScale;
+        forearm.scale.y = armScale;
+      }
+      const fist = arm.userData.fist;
+      if (fist) {
+        fist.scale.x = armScale;
+        fist.scale.y = armScale;
+      }
     }
   };
   if (palette) setPalette(palette);

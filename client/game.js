@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { WEAPONS, WEAPON_BY_ID } from './weapons.js';
 import { ITEMS, ITEM_BY_ID } from './items.js';
 import * as sounds from './sounds.js';
@@ -743,24 +744,90 @@ function resolveCollisions(pos) {
   }
 }
 
-function createAvatar(color = 0x3574c5, skinColor = 0xe4b99a) {
+function avatarSpec(color, skinColor, extra = {}) {
+  return {
+    shirt: color ?? 0x3574c5,
+    skin: skinColor ?? 0xe4b99a,
+    sleeve: extra.sleeve ?? null,
+    glove: extra.glove ?? null,
+    pants: extra.pants ?? 0x303b50,
+    armScale: THREE.MathUtils.clamp(Number(extra.armScale) || 1, 0.8, 1.3),
+  };
+}
+
+function createAvatar(color = 0x3574c5, skinColor = 0xe4b99a, extra = {}) {
+  const spec = avatarSpec(color, skinColor, extra);
   const root = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.36, 0.58, 5, 10), mat(color));
+  const shirtMat = new THREE.MeshStandardMaterial({ color: spec.shirt, roughness: 0.78 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: spec.skin, roughness: 0.72 });
+  const pantsMat = new THREE.MeshStandardMaterial({ color: spec.pants, roughness: 0.82 });
+
+  const body = new THREE.Mesh(new RoundedBoxGeometry(0.64, 1.28, 0.36, 3, 0.09), shirtMat);
   body.position.y = 1.03;
   body.castShadow = true;
   root.add(body);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 16, 12), mat(skinColor));
+
+  const head = new THREE.Mesh(new RoundedBoxGeometry(0.46, 0.46, 0.46, 3, 0.1), skinMat);
   head.position.y = 1.8;
   head.castShadow = true;
   root.add(head);
+  const eyeMat = new THREE.MeshStandardMaterial({ color: 0x1c2128, roughness: 0.4 });
+  for (const side of [-1, 1]) {
+    const eye = new THREE.Mesh(new RoundedBoxGeometry(0.07, 0.09, 0.02, 2, 0.01), eyeMat);
+    eye.position.set(side * 0.11, 0.04, -0.23);
+    head.add(eye);
+  }
+
+  const armScale = spec.armScale;
+  for (const side of [-1, 1]) {
+    const arm = new THREE.Group();
+    const sleeve = new THREE.Mesh(new RoundedBoxGeometry(0.2 * armScale, 1.0, 0.2 * armScale, 3, 0.07), shirtMat);
+    sleeve.position.y = -0.5;
+    arm.add(sleeve);
+    const cuff = new THREE.Mesh(new RoundedBoxGeometry(0.21 * armScale, 0.08, 0.21 * armScale, 3, 0.04), shirtMat.clone());
+    cuff.material.color.multiplyScalar(0.62);
+    cuff.position.y = -1.02;
+    arm.add(cuff);
+    const handMat = spec.glove != null ? new THREE.MeshStandardMaterial({ color: spec.glove, roughness: 0.68 }) : skinMat;
+    const hand = new THREE.Mesh(new RoundedBoxGeometry(0.18 * armScale, 0.24, 0.18 * armScale, 3, 0.055), handMat);
+    hand.position.y = -1.18;
+    arm.add(hand);
+    const wristband = new THREE.Mesh(new THREE.CylinderGeometry(0.085 * armScale, 0.085 * armScale, 0.08, 12), new THREE.MeshStandardMaterial({ color: 0xf2ede0, roughness: 0.9 }));
+    wristband.position.y = -1.04;
+    arm.add(wristband);
+    arm.position.set(side * 0.43, 1.58, 0);
+    root.add(arm);
+  }
+
   const legs = [];
   for (const side of [-1, 1]) {
-    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.45, 4, 8), mat(0x303b50));
-    leg.position.set(side * 0.2, 0.43, 0);
+    const leg = new THREE.Mesh(new RoundedBoxGeometry(0.22, 0.72, 0.24, 3, 0.07), pantsMat);
+    leg.position.set(side * 0.17, 0.36, 0);
     root.add(leg);
     legs.push(leg);
   }
-  return { root, head, body, legs };
+
+  const setAppearance = (next) => {
+    const s = avatarSpec(next?.shirt ?? spec.shirt, next?.skin ?? spec.skin, {
+      sleeve: next?.sleeve ?? spec.sleeve,
+      glove: next?.glove ?? spec.glove,
+      pants: next?.pants ?? spec.pants,
+      armScale: next?.armScale ?? spec.armScale,
+    });
+    shirtMat.color.set(s.shirt);
+    skinMat.color.set(s.skin);
+    pantsMat.color.set(s.pants);
+    for (const arm of root.children) {
+      if (arm.isGroup && arm.children.length >= 3) {
+        const cuff = arm.children[1];
+        const hand = arm.children[2];
+        if (cuff?.material !== shirtMat && cuff?.material?.color) cuff.material.color.set(s.shirt).multiplyScalar(0.62);
+        if (hand?.material !== skinMat && hand?.material?.color && s.glove != null) hand.material.color.set(s.glove);
+      }
+    }
+  };
+
+  return { root, head, body, legs, setAppearance, spec };
 }
 
 function createHealthBar() {
@@ -837,19 +904,26 @@ const local = createAvatar(playerData.shirtColor ?? 0x3574c5, playerData.skinCol
 scene.add(local.root);
 const vision = createVision({ camera, playerRoot: local.root, head: local.head, canvas });
 
+function specFromAppearance(appearance = {}) {
+  return {
+    shirt: appearance.shirtColor ?? playerData.shirtColor ?? 0x3574c5,
+    skin: appearance.skinColor ?? playerData.skinColor ?? 0xe4b99a,
+    sleeve: appearance.sleeveColor ?? null,
+    glove: appearance.gloveColor ?? null,
+    pants: appearance.pantsColor ?? 0x303b50,
+    armScale: appearance.armScale ?? 1,
+  };
+}
+
 function applyBoxityAppearance() {
   const appearance = Boxity.getAppearance?.() ?? {};
-  const skinColor = appearance.skinColor ?? playerData.skinColor;
-  const shirtColor = appearance.shirtColor ?? playerData.shirtColor;
-  if (skinColor !== null && skinColor !== undefined) playerData.skinColor = skinColor;
-  if (shirtColor !== null && shirtColor !== undefined) playerData.shirtColor = shirtColor;
-  for (const mesh of local.root.children) {
-    if (!mesh.isMesh) continue;
-    if (mesh === local.head) mesh.material.color.set(skinColor ?? mesh.material.color);
-    else if (mesh.material?.color?.getHexString?.() && mesh.material.color.getHex() !== 0x303b50) mesh.material.color.set(shirtColor ?? mesh.material.color);
-  }
-  vision.rig.setPalette({ skinColor: playerData.skinColor, shirtColor: playerData.shirtColor });
+  const spec = specFromAppearance(appearance);
+  playerData.skinColor = spec.skin;
+  playerData.shirtColor = spec.shirt;
+  local.setAppearance(spec);
+  vision.rig.setPalette(spec);
   if (appearance.outfit) Boxity.dressOutfit(appearance.outfit);
+  else Boxity.dressOutfit(playerData.outfit ?? null);
 }
 applyBoxityAppearance();
 const localRoot = local.root;
@@ -3093,10 +3167,41 @@ Boxity.onEmote((data) => {
   const remote = typeof data === 'object' && data?.playerId ? (Boxity.getRoomPlayers?.() ?? []).find((entry) => entry.id === data.playerId) : null;
   if (remote?.outfit) Boxity.dressOutfit(remote.outfit);
 });
+const remoteAvatars = new Map();
+function spawnRemoteAvatar(entry, index) {
+  if (!entry?.id || remoteAvatars.has(entry.id) || entry.id === playerData.id) return;
+  const spec = specFromAppearance({
+    skinColor: entry.skinColor,
+    shirtColor: entry.shirtColor,
+    sleeveColor: entry.sleeveColor,
+    gloveColor: entry.gloveColor,
+    pantsColor: entry.pantsColor,
+    armScale: entry.armScale,
+  });
+  const avatar = createAvatar(spec.shirt, spec.skin, spec);
+  const angle = (index % 12) * (Math.PI / 6);
+  avatar.root.position.set(Math.sin(angle) * 4.5, 65, 8 + Math.cos(angle) * 4.5);
+  avatar.root.rotation.y = angle + Math.PI;
+  scene.add(avatar.root);
+  remoteAvatars.set(entry.id, avatar);
+}
+
 Boxity.onPlayerJoin((remote) => {
   const roster = Boxity.getRoomPlayers?.() ?? [];
   const entry = roster.find((player) => player.id === remote?.id);
   if (entry?.outfit) Boxity.dressOutfit(entry.outfit);
+  if (entry) spawnRemoteAvatar(entry, remoteAvatars.size + 1);
+  else {
+    for (const [index, listed] of roster.entries()) spawnRemoteAvatar(listed, index + 1);
+  }
+});
+Boxity.onPlayerLeave((remote) => {
+  const id = typeof remote === 'object' ? remote?.id : remote;
+  const avatar = id ? remoteAvatars.get(id) : null;
+  if (avatar) {
+    scene.remove(avatar.root);
+    remoteAvatars.delete(id);
+  }
 });
 
 function applySettings(settings = {}) {
