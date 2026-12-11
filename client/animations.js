@@ -315,7 +315,9 @@ export function createFirstPersonRig(camera, palette = null) {
       const move = Math.min(this.move ?? 0, 1.6);
       const crouchK = this.crouch ?? 0;
       const walkAmp = Math.min(1, move) * (1 - 0.4 * crouchK);
-      const walkPhase = animNow / (move > 1.2 ? 105 : 165);
+      const cadenceTarget = move > 1.2 ? 105 : (crouchK > 0.5 ? 220 : 165);
+      this.cadence = (this.cadence ?? 165) + (cadenceTarget - (this.cadence ?? 165)) * blend;
+      const walkPhase = animNow / this.cadence;
       if (this.action === 'reload') {
         const tilt = smooth(0, 0.35, elapsed) - smooth(1.15, 1.4, elapsed);
         reloadTilt = tilt * 0.55;

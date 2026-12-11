@@ -674,12 +674,14 @@ function createAvatar(color = 0x3574c5, skinColor = 0xe4b99a) {
   head.position.y = 1.8;
   head.castShadow = true;
   root.add(head);
+  const legs = [];
   for (const side of [-1, 1]) {
     const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.45, 4, 8), mat(0x303b50));
     leg.position.set(side * 0.2, 0.43, 0);
     root.add(leg);
+    legs.push(leg);
   }
-  return { root, head };
+  return { root, head, body, legs };
 }
 
 function createHealthBar() {
@@ -940,6 +942,10 @@ function startRound() {
   roundKills = new Map([['player', 0]]);
   others.forEach((bot, index) => {
     bot.team = profile.gameMode === 'teams' ? (index % 2 === 0 ? 'blue' : 'red') : null;
+    bot.displayColor = profile.gameMode === 'teams'
+      ? (bot.team === 'red' ? 0xc23b3b : 0x2e6dd8)
+      : (bot.baseColor ?? 0xb94f51);
+    if (bot.body) bot.body.material.color.setHex(bot.displayColor);
     roundKills.set(bot.id, 0);
   });
   if (ui.teamScore) ui.teamScore.hidden = profile.gameMode !== 'teams';
@@ -1420,7 +1426,8 @@ function refreshHud() {
 const BOT_LOADOUT = ['bat', 'chair', 'pistol', 'ak27'];
 
 function addBot(index, position, practice = false) {
-  const avatar = createAvatar([0xb94f51, 0x8c58bd, 0x31968e][index % 3]);
+  const baseColor = [0xb94f51, 0x8c58bd, 0x31968e][index % 3];
+  const avatar = createAvatar(baseColor);
   avatar.root.position.set(position.x, position.y, position.z);
   const bar = createHealthBar();
   bar.group.position.y = 2.35;
@@ -1432,13 +1439,19 @@ function addBot(index, position, practice = false) {
   weaponMesh.rotation.set(0.2, Math.PI, 0.12);
   avatar.root.add(weaponMesh);
   scene.add(avatar.root);
+  const now = performance.now();
   others.push({
     id: practice ? `practice-bot-${index}` : `dev-bot-${index}`,
     root: avatar.root,
     head: avatar.head,
+    body: avatar.body,
+    legs: avatar.legs,
+    weaponMesh,
+    baseColor,
+    displayColor: baseColor,
     health: 100,
     maxHealth: 100,
-    damage: practice ? 6 : 8,
+    damage: Math.round(weaponDef.damage * (weaponDef.pellets ?? 1) * (practice ? 0.22 : 0.32)),
     yaw: 0,
     nextAttack: 0,
     nextShot: 0,
@@ -1449,7 +1462,57 @@ function addBot(index, position, practice = false) {
     isBot: true,
     practice,
     bar,
+    phase: Math.random() * 10,
+    strafePhase: Math.random() * Math.PI * 2,
+    healsLeft: 1,
+    lastHitAt: 0,
+    swapUntil: 0,
+    reloadUntil: 0,
+    burstLeft: 0,
+    state: null,
+    stateUntil: 0,
+    coverSpot: null,
+    coverUntil: 0,
+    grenadeAt: now + 7000 + Math.random() * 6000,
+    band: -1,
+    magLeft: weaponDef.mag,
+    visK: 1,
+    detourUntil: 0,
+    detourX: 0,
+    detourZ: 0,
   });
+}
+
+const BOT_BAND_WEAPONS = [
+  ['bat', 'chair', 'pipe'],
+  ['shotgun', 'bat', 'extinguisher'],
+  ['ak27', 'pistol', 'revolver', 'duals'],
+  ['sniper', 'mg', 'ak27'],
+];
+
+function botPickWeapon(bot, band) {
+  const options = BOT_BAND_WEAPONS[band] ?? BOT_BAND_WEAPONS[2];
+  return options[Math.floor(bot.phase * 13 + band) % options.length];
+}
+
+function botEquipWeapon(bot, weaponId, now) {
+  const def = WEAPON_BY_ID[weaponId];
+  if (!def || bot.weaponId === def.id) return;
+  bot.weaponId = def.id;
+  bot.ranged = def.type === 'gun';
+  bot.damage = Math.round(def.damage * (def.pellets ?? 1) * (bot.practice ? 0.22 : 0.32));
+  bot.magLeft = def.mag;
+  bot.burstLeft = 0;
+  if (bot.weaponMesh) bot.root.remove(bot.weaponMesh);
+  const mesh = def.createMesh();
+  mesh.scale.setScalar(2.4);
+  mesh.position.set(0.42, 1.12, -0.22);
+  mesh.rotation.set(0.2, Math.PI, 0.12);
+  bot.root.add(mesh);
+  bot.weaponMesh = mesh;
+  bot.state = 'swap';
+  bot.stateUntil = now + 650;
+  bot.swapUntil = bot.stateUntil;
 }
 
 function startFight() {
@@ -1541,9 +1604,7 @@ function meleeAttack() {
   let damage = effectiveDamage();
   if (abilityActive('fury')) damage = Math.round(damage * 1.5);
   if (abilityActive('godmode')) damage *= 2;
-  target.opponent.health -= damage;
-  if (target.opponent.health <= 0) {
-    defeatOpponent(target.opponent, now);
+  if (damageBot(target.opponent, damage, now)) {
     showToast('¡Victoria! +$100');
     refreshHud();
   } else {
@@ -1674,12 +1735,11 @@ function shoot(gun) {
     damageByTarget.set(target, (damageByTarget.get(target) ?? 0) + damage);
   }
   for (const [target, damage] of damageByTarget) {
-    target.health -= damage;
+    const killed = damageBot(target, damage, now);
     spawnSparks(target.root.position.clone().setY(target.root.position.y + 1.1), 0xc23b3b, 8, 2.6);
     sounds.playHitConfirm();
     if (abilityActive('vampire')) healPlayer(Math.round(damage * 0.5));
-    if (target.health <= 0) {
-      defeatOpponent(target, now);
+    if (killed) {
       showToast('¡Baja! +$100');
     } else if (pellets === 1) {
       showToast(`Impacto: ${damage} de daño`);
@@ -1695,8 +1755,7 @@ function shoot(gun) {
       for (const opponent of others) {
         if (!opponent.alive || opponent === target) continue;
         if (Math.hypot(opponent.root.position.x - target.root.position.x, opponent.root.position.z - target.root.position.z) <= 3) {
-          opponent.health -= 25;
-          if (opponent.health <= 0) defeatOpponent(opponent, now);
+          damageBot(opponent, 25, now);
         }
       }
     }
@@ -1753,17 +1812,29 @@ function takeDamage(amount, sourcePos = null) {
   refreshHud();
 }
 
-function defeatOpponent(opponent, now) {
+function defeatOpponent(opponent, now, creditPlayer = true) {
   opponent.alive = false;
   opponent.root.visible = false;
   opponent.respawnAt = now + 5000;
-  roundKills.set(opponent.id, (roundKills.get(opponent.id) ?? 0) + 1);
-  vision.rig.play('celebrate', now);
-  profile.kills += 1;
-  profile.money += 100;
-  Boxity.submitScore(profile.kills);
-  Boxity.reportStats({ kills: profile.kills, money: profile.money });
-  persist();
+  if (creditPlayer) {
+    roundKills.set('player', (roundKills.get('player') ?? 0) + 1);
+    vision.rig.play('celebrate', now);
+    profile.kills += 1;
+    profile.money += 100;
+    Boxity.submitScore(profile.kills);
+    Boxity.reportStats({ kills: profile.kills, money: profile.money });
+    persist();
+  }
+}
+
+function damageBot(target, amount, now, killer = null) {
+  if (!target || !target.alive) return false;
+  target.health -= amount;
+  target.lastHitAt = now;
+  if (target.health > 0) return false;
+  if (killer) roundKills.set(killer.id, (roundKills.get(killer.id) ?? 0) + 1);
+  defeatOpponent(target, now, !killer);
+  return true;
 }
 
 function useUtility(itemId) {
@@ -2092,6 +2163,7 @@ function refreshAbilityHud(now = performance.now()) {
 
 let placedC4Entry = null;
 const fireZones = [];
+const botGrenades = [];
 
 function useExplosive(itemId) {
   const item = ITEM_BY_ID[itemId];
@@ -2221,8 +2293,7 @@ function updateFireZones(dt, now) {
       if (!opponent.alive) continue;
       if (profile.gameMode === 'teams' && opponent.team === 'red') continue;
       if (Math.hypot(opponent.root.position.x - center.x, opponent.root.position.z - center.z) <= fireZone.config.burnRadius) {
-        opponent.health -= fireZone.config.burnDamage;
-        if (opponent.health <= 0) defeatOpponent(opponent, now);
+        damageBot(opponent, fireZone.config.burnDamage, now);
       }
     }
   }
@@ -2246,8 +2317,7 @@ function detonate(bomb, now) {
     if (profile.gameMode === 'teams' && opponent.team === 'red') continue;
     const distance = Math.hypot(opponent.root.position.x - center.x, opponent.root.position.z - center.z);
     if (distance > config.blastRadius) continue;
-    opponent.health -= config.blastDamage;
-    if (opponent.health <= 0) defeatOpponent(opponent, now);
+    damageBot(opponent, config.blastDamage, now);
   }
   const playerDistance = Math.hypot(localRoot.position.x - center.x, localRoot.position.z - center.z);
   if (playerDistance <= config.blastRadius) takeDamage(config.blastDamage, center);
@@ -2641,54 +2711,343 @@ updateHeldMesh();
 refreshHud();
 
 const clock = new THREE.Clock();
+const coverSpots = [];
+for (const collider of boxColliders) {
+  if (collider.bottom !== 0 || collider.top < 1.0 || collider.top > 2.6) continue;
+  const cx = (collider.minX + collider.maxX) / 2;
+  const cz = (collider.minZ + collider.maxZ) / 2;
+  const w = (collider.maxX - collider.minX) / 2 + 0.85;
+  const d = (collider.maxZ - collider.minZ) / 2 + 0.85;
+  coverSpots.push({ x: cx + w, z: cz }, { x: cx - w, z: cz }, { x: cx, z: cz + d }, { x: cx, z: cz - d });
+}
+
+function findCoverSpot(fromPos, threatPos, maxDistance = 24) {
+  let best = null;
+  let bestScore = Infinity;
+  for (const spot of coverSpots) {
+    const selfDistance = Math.hypot(spot.x - fromPos.x, spot.z - fromPos.z);
+    if (selfDistance > maxDistance) continue;
+    const threatDistance = Math.hypot(spot.x - threatPos.x, spot.z - threatPos.z);
+    if (threatDistance < 5.5) continue;
+    const score = selfDistance - Math.min(threatDistance, 28) * 0.55;
+    if (score < bestScore) {
+      bestScore = score;
+      best = spot;
+    }
+  }
+  return best;
+}
+
+function moveBotToward(bot, targetX, targetZ, speed, dt, now) {
+  const pos = bot.root.position;
+  let dx = targetX - pos.x;
+  let dz = targetZ - pos.z;
+  const distance = Math.hypot(dx, dz) || 1;
+  const beforeX = pos.x;
+  const beforeZ = pos.z;
+  if (now < bot.detourUntil) {
+    dx = bot.detourX;
+    dz = bot.detourZ;
+  } else {
+    dx /= distance;
+    dz /= distance;
+  }
+  pos.x += dx * speed * dt;
+  pos.z += dz * speed * dt;
+  pos.x = THREE.MathUtils.clamp(pos.x, -45, 45);
+  pos.z = THREE.MathUtils.clamp(pos.z, -45, 45);
+  resolveCollisions(pos);
+  const moved = Math.hypot(pos.x - beforeX, pos.z - beforeZ);
+  if (speed * dt > 0.001 && moved < speed * dt * 0.25 && now >= bot.detourUntil) {
+    const side = bot.strafePhase > Math.PI ? 1 : -1;
+    const nx = (targetX - pos.x) / (distance || 1);
+    const nz = (targetZ - pos.z) / (distance || 1);
+    bot.detourX = -nz * side;
+    bot.detourZ = nx * side;
+    bot.detourUntil = now + 850;
+  }
+  pos.y = floorAt(pos.x, pos.z);
+  return distance;
+}
+
+function updateBotVisual(bot, now, dt) {
+  const kTarget = bot.state === 'cover' ? 0.72 : 1;
+  bot.visK = (bot.visK ?? 1) + (kTarget - (bot.visK ?? 1)) * Math.min(1, dt * 7);
+  const k = bot.visK;
+  bot.body.scale.y = k;
+  bot.body.position.y = 0.35 + 0.68 * k + (bot.state === 'heal' ? Math.abs(Math.sin(now / 130)) * 0.06 : 0);
+  bot.head.position.y = 0.55 + 1.25 * k;
+  bot.bar.group.position.y = 2.35 - (1 - k) * 0.55;
+  for (const leg of bot.legs) leg.visible = k > 0.92;
+  const reloading = bot.state === 'reload' || bot.state === 'swap';
+  const throwT = bot.state === 'throw' ? Math.max(0, 1 - (bot.stateUntil - now) / 700) : 0;
+  if (bot.weaponMesh) {
+    const tiltTarget = reloading ? 0.2 + Math.sin(now / 85) * 0.3 : 0.2 + throwT * 0.55;
+    bot.weaponMesh.rotation.x += (tiltTarget - bot.weaponMesh.rotation.x) * Math.min(1, dt * 10);
+    const weaponY = 1.12 - (1 - k) * 0.34 - throwT * 0.12;
+    bot.weaponMesh.position.y += (weaponY - bot.weaponMesh.position.y) * Math.min(1, dt * 10);
+  }
+  bot.body.material.color.setHex(bot.state === 'heal' ? 0x4ade80 : (bot.displayColor ?? bot.baseColor ?? 0xb94f51));
+}
+
+function botAcquireTarget(bot, now) {
+  let best = null;
+  let bestDistance = Infinity;
+  if (!abilityActive('ghost', now) && !(profile.gameMode === 'teams' && bot.team === 'red')) {
+    const distance = Math.hypot(localRoot.position.x - bot.root.position.x, localRoot.position.z - bot.root.position.z);
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = { isPlayer: true, x: localRoot.position.x, y: localRoot.position.y, z: localRoot.position.z };
+    }
+  }
+  for (const other of others) {
+    if (other === bot || !other.alive) continue;
+    if (profile.gameMode === 'teams' && other.team === bot.team) continue;
+    const distance = Math.hypot(other.root.position.x - bot.root.position.x, other.root.position.z - bot.root.position.z);
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = { isPlayer: false, bot: other, x: other.root.position.x, y: other.root.position.y, z: other.root.position.z };
+    }
+  }
+  if (best?.isPlayer && abilityState.data.decoy) {
+    best = { ...best, x: abilityState.data.decoy.position.x, z: abilityState.data.decoy.position.z };
+  }
+  return best;
+}
+
+function botCombat(bot, target, distance, now, dt) {
+  bot.root.rotation.y = Math.atan2(target.x - bot.root.position.x, target.z - bot.root.position.z);
+  const def = WEAPON_BY_ID[bot.weaponId];
+  if (bot.ranged) {
+    const perpX = -(target.z - bot.root.position.z);
+    const perpZ = target.x - bot.root.position.x;
+    const perpLength = Math.hypot(perpX, perpZ) || 1;
+    const sway = Math.sin(now / 430 + bot.strafePhase);
+    bot.root.position.x = THREE.MathUtils.clamp(bot.root.position.x + (perpX / perpLength) * sway * dt * 2.3, -45, 45);
+    bot.root.position.z = THREE.MathUtils.clamp(bot.root.position.z + (perpZ / perpLength) * sway * dt * 2.3, -45, 45);
+    resolveCollisions(bot.root.position);
+    bot.root.position.y = floorAt(bot.root.position.x, bot.root.position.z);
+    if (bot.magLeft <= 0) {
+      bot.state = 'reload';
+      bot.stateUntil = now + 1700;
+      bot.reloadUntil = bot.stateUntil;
+      return;
+    }
+    if (bot.burstLeft <= 0) {
+      if (now >= bot.nextShot) {
+        bot.burstLeft = 3 + Math.floor(Math.random() * 3);
+        bot.nextShot = now + 550 + Math.random() * 450;
+      }
+      return;
+    }
+    if (now >= bot.nextShot) {
+      bot.burstLeft -= 1;
+      bot.magLeft -= 1;
+      bot.nextShot = now + Math.max(160, def?.fireRate ?? 400);
+      spawnTracer(
+        bot.root.position.clone().setY(bot.root.position.y + 1.3),
+        new THREE.Vector3(target.x, (target.y ?? 0) + 1.2, target.z),
+      );
+      if (target.isPlayer) {
+        if (!abilityState.data.decoy) takeDamage(bot.damage, bot.root.position);
+      } else {
+        damageBot(target.bot, bot.damage, now, bot);
+      }
+    }
+  } else if (distance > 1.75) {
+    moveBotToward(bot, target.x, target.z, 2.4, dt, now);
+  } else if (now >= bot.nextAttack) {
+    bot.nextAttack = now + (def?.cooldown ?? 900) + 300;
+    if (target.isPlayer) {
+      if (!abilityState.data.decoy) takeDamage(bot.damage, bot.root.position);
+    } else {
+      damageBot(target.bot, bot.damage, now, bot);
+    }
+  }
+}
+
+function botThrowGrenade(bot, target, now) {
+  const startX = bot.root.position.x;
+  const startZ = bot.root.position.z;
+  const startY = bot.root.position.y + 1.4;
+  const distance = Math.hypot(target.x - startX, target.z - startZ);
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), mat(0x3d5240));
+  mesh.position.set(startX, startY, startZ);
+  scene.add(mesh);
+  botGrenades.push({
+    mesh,
+    startX,
+    startY,
+    startZ,
+    endX: THREE.MathUtils.clamp(target.x + (Math.random() - 0.5) * 2, -45, 45),
+    endZ: THREE.MathUtils.clamp(target.z + (Math.random() - 0.5) * 2, -45, 45),
+    startedAt: now,
+    flightMs: 550 + distance * 45,
+    team: bot.team,
+    thrower: bot,
+  });
+}
+
+function updateBotGrenades(dt, now) {
+  for (let index = botGrenades.length - 1; index >= 0; index -= 1) {
+    const grenade = botGrenades[index];
+    const t = Math.min(1, (now - grenade.startedAt) / grenade.flightMs);
+    grenade.mesh.position.x = grenade.startX + (grenade.endX - grenade.startX) * t;
+    grenade.mesh.position.z = grenade.startZ + (grenade.endZ - grenade.startZ) * t;
+    const ground = floorAt(grenade.endX, grenade.endZ);
+    grenade.mesh.position.y = grenade.startY + Math.sin(t * Math.PI) * (2.4 + t * 3) - t * Math.max(0, grenade.startY - ground);
+    grenade.mesh.rotation.x += dt * 9;
+    if (t < 1) continue;
+    scene.remove(grenade.mesh);
+    grenade.mesh.geometry.dispose();
+    grenade.mesh.material.dispose();
+    botGrenades.splice(index, 1);
+    spawnExplosion(grenade.endX, ground, grenade.endZ);
+    const radius = 3.4;
+    const damage = 45;
+    for (const opponent of others) {
+      if (!opponent.alive || opponent === grenade.thrower) continue;
+      if (profile.gameMode === 'teams' && opponent.team === grenade.team) continue;
+      if (Math.hypot(opponent.root.position.x - grenade.endX, opponent.root.position.z - grenade.endZ) <= radius) {
+        damageBot(opponent, damage, now, grenade.thrower);
+      }
+    }
+    const friendlyPlayer = profile.gameMode === 'teams' && grenade.team === 'red';
+    if (!friendlyPlayer
+      && Math.hypot(localRoot.position.x - grenade.endX, localRoot.position.z - grenade.endZ) <= radius) {
+      takeDamage(damage, new THREE.Vector3(grenade.endX, ground, grenade.endZ));
+    }
+  }
+}
+
 function updateBots(dt, now) {
   if (zone !== 'town' || (!fightOpen && !practiceMode)) return;
-  for (const opponent of others) {
-    opponent.bar.group.lookAt(camera.position);
-    const ratio = Math.max(0, Math.min(1, opponent.health / opponent.maxHealth));
-    opponent.bar.fill.scale.x = Math.max(ratio, 0.001);
-    opponent.bar.fill.position.x = -(1 - ratio) * 0.53;
-    if (!opponent.alive) {
-      if (now >= opponent.respawnAt) {
-        opponent.alive = true;
-        opponent.health = opponent.maxHealth;
-        opponent.root.visible = true;
-        opponent.root.position.set(Math.random() * 18 - 9, 0, -Math.random() * 16 - 4);
+  const smokePos = abilityState.data.smokePos;
+  for (const bot of others) {
+    bot.bar.group.lookAt(camera.position);
+    const ratio = Math.max(0, Math.min(1, bot.health / bot.maxHealth));
+    bot.bar.fill.scale.x = Math.max(ratio, 0.001);
+    bot.bar.fill.position.x = -(1 - ratio) * 0.53;
+    if (!bot.alive) {
+      if (now >= bot.respawnAt) {
+        bot.alive = true;
+        bot.health = bot.maxHealth;
+        bot.healsLeft = 1;
+        bot.state = null;
+        bot.coverSpot = null;
+        bot.band = -1;
+        bot.lastHitAt = 0;
+        bot.burstLeft = 0;
+        bot.magLeft = WEAPON_BY_ID[bot.weaponId]?.mag ?? 12;
+        bot.root.visible = true;
+        bot.root.position.set(Math.random() * 18 - 9, 0, -Math.random() * 16 - 4);
       }
       continue;
     }
-    if (abilityActive('ghost', now)) continue;
-    if (opponent.stunnedUntil > now) continue;
-    if (profile.gameMode === 'teams' && opponent.team === 'red') continue;
-    if (abilityState.data.smokePos
-      && Math.hypot(opponent.root.position.x - abilityState.data.smokePos.x, opponent.root.position.z - abilityState.data.smokePos.z) < 8) continue;
-    let dx = localRoot.position.x - opponent.root.position.x;
-    let dz = localRoot.position.z - opponent.root.position.z;
-    if (abilityState.data.decoy) {
-      dx = abilityState.data.decoy.position.x - opponent.root.position.x;
-      dz = abilityState.data.decoy.position.z - opponent.root.position.z;
-    }
-    const distance = Math.hypot(dx, dz);
-    let botSpeed = 1.8;
-    if (abilityActive('frost', now) && distance <= 6) botSpeed *= 0.3;
-    const stopDistance = opponent.ranged ? 12 : 1.65;
-    if (distance > stopDistance) {
-      opponent.root.position.x += dx / distance * dt * botSpeed;
-      opponent.root.position.z += dz / distance * dt * botSpeed;
-      opponent.root.rotation.y = Math.atan2(dx, dz);
-    } else if (opponent.ranged && !abilityState.data.decoy) {
-      opponent.root.rotation.y = Math.atan2(dx, dz);
-      if (now > opponent.nextShot) {
-        opponent.nextShot = now + 900;
-        spawnTracer(
-          opponent.root.position.clone().setY(opponent.root.position.y + 1.3),
-          localRoot.position.clone().setY(localRoot.position.y + 1.2),
-        );
-        takeDamage(opponent.damage, opponent.root.position);
+    updateBotVisual(bot, now, dt);
+    if (bot.stunnedUntil > now) continue;
+    if (smokePos && Math.hypot(bot.root.position.x - smokePos.x, bot.root.position.z - smokePos.z) < 8) continue;
+
+    const target = botAcquireTarget(bot, now);
+
+    if (bot.state === 'heal' || bot.state === 'reload' || bot.state === 'swap' || bot.state === 'throw') {
+      if (now < bot.stateUntil) {
+        if (bot.state === 'reload' && bot.coverSpot
+          && Math.hypot(bot.coverSpot.x - bot.root.position.x, bot.coverSpot.z - bot.root.position.z) > 1.4) {
+          moveBotToward(bot, bot.coverSpot.x, bot.coverSpot.z, 3.4, dt, now);
+        }
+        if (target) bot.root.rotation.y = Math.atan2(target.x - bot.root.position.x, target.z - bot.root.position.z);
+        continue;
       }
-    } else if (!abilityState.data.decoy && now > opponent.nextAttack) {
-      opponent.nextAttack = now + 1400;
-      takeDamage(opponent.damage, opponent.root.position);
+      if (bot.state === 'heal') {
+        bot.health = Math.min(bot.maxHealth, bot.health + 40);
+        bot.healsLeft -= 1;
+      }
+      if (bot.state === 'reload' || bot.state === 'swap') {
+        bot.magLeft = WEAPON_BY_ID[bot.weaponId]?.mag ?? 12;
+      }
+      bot.state = null;
+      bot.coverSpot = null;
+    }
+
+    if (bot.state === 'cover') {
+      if (now >= bot.coverUntil) {
+        bot.state = null;
+        bot.coverSpot = null;
+      } else if (bot.coverSpot) {
+        const spotDistance = Math.hypot(bot.coverSpot.x - bot.root.position.x, bot.coverSpot.z - bot.root.position.z);
+        if (spotDistance > 1.5) {
+          moveBotToward(bot, bot.coverSpot.x, bot.coverSpot.z, 3.6, dt, now);
+        } else if (target) {
+          const realDistance = Math.hypot(target.x - bot.root.position.x, target.z - bot.root.position.z);
+          const range = WEAPON_BY_ID[bot.weaponId]?.range ?? 40;
+          if (realDistance <= range) botCombat(bot, target, realDistance, now, dt);
+        }
+      }
+      continue;
+    }
+
+    if (!target) continue;
+    const distance = Math.hypot(target.x - bot.root.position.x, target.z - bot.root.position.z);
+
+    if (bot.healsLeft > 0 && bot.health < bot.maxHealth * 0.45) {
+      const spot = findCoverSpot(bot.root.position, { x: target.x, z: target.z });
+      if (spot && Math.hypot(spot.x - bot.root.position.x, spot.z - bot.root.position.z) > 1.4) {
+        moveBotToward(bot, spot.x, spot.z, 3.6, dt, now);
+        continue;
+      }
+      bot.state = 'heal';
+      bot.stateUntil = now + 2000;
+      continue;
+    }
+
+    const band = distance < 3.2 ? 0 : distance < 9 ? 1 : distance < 30 ? 2 : 3;
+    if (band !== bot.band && now >= bot.swapUntil) {
+      bot.band = band;
+      botEquipWeapon(bot, botPickWeapon(bot, band), now);
+      continue;
+    }
+
+    const recentlyHit = now - (bot.lastHitAt ?? 0) < 2200;
+    const needsReload = bot.ranged && bot.magLeft <= 0;
+    if ((recentlyHit || needsReload) && now >= bot.reloadUntil) {
+      const spot = findCoverSpot(bot.root.position, { x: target.x, z: target.z });
+      if (spot) {
+        bot.coverSpot = spot;
+        if (needsReload) {
+          bot.state = 'reload';
+          bot.stateUntil = now + 1900;
+          bot.reloadUntil = bot.stateUntil;
+        } else {
+          bot.state = 'cover';
+          bot.coverUntil = now + 1500;
+        }
+        continue;
+      }
+      if (needsReload) {
+        bot.state = 'reload';
+        bot.stateUntil = now + 1900;
+        bot.reloadUntil = bot.stateUntil;
+        continue;
+      }
+    }
+
+    if (now >= bot.grenadeAt && distance < 26 && distance > 6) {
+      bot.grenadeAt = now + 9000 + Math.random() * 6000;
+      botThrowGrenade(bot, target, now);
+      bot.state = 'throw';
+      bot.stateUntil = now + 650;
+      continue;
+    }
+
+    const stopDistance = bot.ranged ? Math.min(20, (WEAPON_BY_ID[bot.weaponId]?.range ?? 40) * 0.45) : 1.65;
+    let chaseSpeed = 2.5;
+    if (abilityActive('frost', now) && distance <= 6) chaseSpeed *= 0.3;
+    if (distance > stopDistance) {
+      moveBotToward(bot, target.x, target.z, chaseSpeed, dt, now);
+      bot.root.rotation.y = Math.atan2(target.x - bot.root.position.x, target.z - bot.root.position.z);
+    } else {
+      botCombat(bot, target, distance, now, dt);
     }
   }
 }
@@ -2848,6 +3207,7 @@ function animate() {
   vision.rig.air = (vision.rig.air ?? 0) + ((grounded ? 0 : 1) - (vision.rig.air ?? 0)) * Math.min(1, dt * 6);
   vision.rig.update(now);
   updateBots(dt, now);
+  updateBotGrenades(dt, now);
   updateBombs(dt, now);
   updateFireZones(dt, now);
   updateRound(now);
