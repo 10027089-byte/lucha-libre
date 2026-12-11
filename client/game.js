@@ -59,12 +59,15 @@ box(skyGroup, [18, 1.1, 18], 0x39424e, [0, 64.35, 0]);
 // compuerta lateral abierta en +x y tiendas dentro.
 const heliStripeMat = mat(0x2e6dd8);
 box(skyGroup, [18, 3.2, 0.5], 0x39424e, [0, 66.6, -8.9]);
-box(skyGroup, [0.5, 3.2, 17.8], 0x39424e, [-8.9, 66.6, 0]);
+box(skyGroup, [0.5, 3.2, 6.9], 0x39424e, [-8.9, 66.6, -5.45]);
+box(skyGroup, [0.5, 3.2, 6.9], 0x39424e, [-8.9, 66.6, 5.45]);
+box(skyGroup, [0.5, 0.6, 3.9], 0x39424e, [-8.9, 67.9, 0]);
 box(skyGroup, [0.5, 3.2, 6.3], 0x39424e, [8.9, 66.6, -5.75]);
 box(skyGroup, [0.5, 3.2, 6.3], 0x39424e, [8.9, 66.6, 5.75]);
 box(skyGroup, [18, 0.35, 18], 0x39424e, [0, 68.35, 0]);
 box(skyGroup, [13.5, 1.05, 0.14], 0x9fd8ef, [0, 67.15, -8.6]);
-box(skyGroup, [0.14, 1.05, 12.5], 0x9fd8ef, [-8.6, 67.15, 0]);
+box(skyGroup, [0.14, 1.05, 4.3], 0x9fd8ef, [-8.6, 67.15, -4.1]);
+box(skyGroup, [0.14, 1.05, 4.3], 0x9fd8ef, [-8.6, 67.15, 4.1]);
 box(skyGroup, [0.14, 1.05, 4.2], 0x9fd8ef, [8.6, 67.15, -6.3]);
 box(skyGroup, [0.14, 1.05, 4.2], 0x9fd8ef, [8.6, 67.15, 6.3]);
 box(skyGroup, [0.6, 4, 0.35], heliStripeMat, [8.9, 66.9, -2.7]);
@@ -163,21 +166,19 @@ for (let i = 0; i < 17; i += 1) {
 }
 
 // Training bag and its simple padded stand.
-box(skyGroup, [0.32, 0.32, 0.32], 0x444851, [-7, 65.16, 5]);
+box(skyGroup, [0.32, 0.32, 0.32], 0x444851, [-32, 65.16, 6]);
 const bag = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.46, 1.85, 16), mat(0x913a38));
-bag.position.set(-7, 66.15, 5);
+bag.position.set(-32, 66.15, 6);
 bag.castShadow = true;
 skyGroup.add(bag);
 const bagTop = new THREE.Mesh(new THREE.SphereGeometry(0.4, 16, 10), mat(0x913a38));
-bagTop.position.set(-7, 67.05, 5);
+bagTop.position.set(-32, 67.05, 6);
 skyGroup.add(bagTop);
-box(skyGroup, [1, 0.12, 0.12], 0x777b83, [-7, 67.17, 5]);
+box(skyGroup, [1, 0.12, 0.12], 0x777b83, [-32, 67.17, 6]);
 
 const SKY_SHOPS = [
-  { shop: 'guns', x: -6, z: -6.5, accent: '#7ec8ff', title: '🏪 ARMERÍA' },
-  { shop: 'supplies', x: 0, z: -6.5, accent: '#7dffbd', title: '🎒 BOTIQUINES Y BOMBAS' },
-  { shop: 'abilities', x: 6, z: -6.5, accent: '#d19bff', title: '⚡ TIENDA DE HABILIDADES' },
-  { shop: 'ammo', x: 6, z: 6.5, accent: '#ffd875', title: '🏪 TIENDA DE MUNICIÓN' },
+  { shop: 'guns', x: -46, z: -7, accent: '#7ec8ff', title: '🏪 ARMERÍA' },
+  { shop: 'supplies', x: -38, z: -7, accent: '#7dffbd', title: '🎒 EQUIPAMIENTOS' },
 ];
 
 function makeSignTexture(title, accent) {
@@ -227,11 +228,33 @@ for (const stall of SKY_SHOPS) {
 }
 
 // Barandales sólidos alrededor del Lobby en el Cielo.
-for (const [rx, rz, rw, rd] of [[0, -8.85, 18, 0.24], [0, 8.85, 18, 0.24], [-8.85, 0, 0.24, 18], [8.85, 0, 0.24, 18]]) {
+for (const [rx, rz, rw, rd] of [[0, -8.85, 18, 0.24], [0, 8.85, 18, 0.24], [-8.85, -5.45, 0.24, 6.9], [-8.85, 5.45, 0.24, 6.9], [8.85, 0, 0.24, 18]]) {
   box(skyGroup, [rw, 0.22, rd], 0xd7e9f5, [rx, 66.05, rz]);
   box(skyGroup, [rw, 0.18, rd], 0xbfd9ea, [rx, 65.55, rz]);
   box(skyGroup, [rw, 0.85, rd], 0xf2f8fc, [rx, 65.85, rz]);
 }
+
+// Lobby amplio del Cielo en el extremo opuesto del mapa, conectado a la
+// compuerta del helicóptero por una pasarela sólida.
+const lobbyPlatform = new THREE.Group();
+skyGroup.add(lobbyPlatform);
+const lobbyFloorMesh = floor(lobbyPlatform, [40, 26], 0x4a5560, 65);
+lobbyFloorMesh.position.x = -38;
+box(lobbyPlatform, [40, 1.1, 26], 0x39424e, [-38, 64.35, 0]);
+box(lobbyPlatform, [40, 0.35, 26], 0x39424e, [-38, 68.35, 0]);
+box(lobbyPlatform, [0.3, 1.05, 26], 0xf2f8fc, [-57.85, 65.85, 0]);
+box(lobbyPlatform, [40, 1.05, 0.3], 0xf2f8fc, [-38, 65.85, -12.85]);
+box(lobbyPlatform, [40, 1.05, 0.3], 0xf2f8fc, [-38, 65.85, 12.85]);
+box(lobbyPlatform, [0.3, 1.05, 13.5], 0xf2f8fc, [-18.15, 65.85, -6.25]);
+box(lobbyPlatform, [0.3, 1.05, 13.5], 0xf2f8fc, [-18.15, 65.85, 6.25]);
+const walkwayFloorMesh = floor(lobbyPlatform, [10, 12], 0x454f5a, 65);
+walkwayFloorMesh.position.x = -13.5;
+box(lobbyPlatform, [10, 1.1, 12], 0x39424e, [-13.5, 64.35, 0]);
+box(lobbyPlatform, [10, 0.9, 0.3], 0xf2f8fc, [-13.5, 65.85, -6.15]);
+box(lobbyPlatform, [10, 0.9, 0.3], 0xf2f8fc, [-13.5, 65.85, 6.15]);
+// Mallas siempre visibles desde cualquier ángulo.
+skyGroup.traverse((obj) => { obj.frustumCulled = false; });
+heliBlue.group.traverse((obj) => { obj.frustumCulled = false; });
 
 const sharedMats = new Map();
 function sharedMat(color, options = {}) {
@@ -539,6 +562,15 @@ const cylColliders = [];
 for (const stall of SKY_SHOPS) {
   boxColliders.push({ minX: stall.x - 1.5, maxX: stall.x + 1.5, minZ: stall.z - 1.0, maxZ: stall.z + 1.0, bottom: 65, top: 68.1 });
 }
+boxColliders.push(
+  { minX: -58, maxX: -57.7, minZ: -13, maxZ: 13, bottom: 65, top: 66.4 },
+  { minX: -58, maxX: -18, minZ: -13, maxZ: -12.7, bottom: 65, top: 66.4 },
+  { minX: -58, maxX: -18, minZ: 12.7, maxZ: 13, bottom: 65, top: 66.4 },
+  { minX: -18.3, maxX: -18, minZ: -13, maxZ: -6, bottom: 65, top: 66.4 },
+  { minX: -18.3, maxX: -18, minZ: 6, maxZ: 13, bottom: 65, top: 66.4 },
+  { minX: -18.5, maxX: -8.5, minZ: -6.3, maxZ: -6, bottom: 65, top: 66.3 },
+  { minX: -18.5, maxX: -8.5, minZ: 6, maxZ: 6.3, bottom: 65, top: 66.3 },
+);
 boxColliders.push({ minX: -1.7, maxX: 1.7, minZ: 10.3, maxZ: 13.7, bottom: 0, top: 0.9 });
 for (const benchX of [-4.6, 4.6]) {
   boxColliders.push({ minX: benchX - 0.95, maxX: benchX + 0.95, minZ: 11.55, maxZ: 12.45, bottom: 0, top: 1.0 });
@@ -849,13 +881,13 @@ function createHealthBar() {
 const playerData = (await Boxity.init()) ?? Boxity.getPlayer();
 const saved = Boxity.loadData('profile', {});
 const GUN_DEFAULTS = {
-  pistol: { mag: 12, reserve: 36 },
-  revolver: { mag: 6, reserve: 24 },
-  duals: { mag: 24, reserve: 72 },
-  ak27: { mag: 30, reserve: 90 },
-  shotgun: { mag: 6, reserve: 24 },
-  sniper: { mag: 5, reserve: 20 },
-  mg: { mag: 100, reserve: 200 },
+  pistol: { mag: 12, reserve: 120 },
+  revolver: { mag: 6, reserve: 120 },
+  duals: { mag: 24, reserve: 120 },
+  ak27: { mag: 30, reserve: 120 },
+  shotgun: { mag: 6, reserve: 120 },
+  sniper: { mag: 5, reserve: 120 },
+  mg: { mag: 100, reserve: 120 },
 };
 const HEAL_IDS = ['bandage', 'medkit'];
 const EXPLOSIVE_IDS = ['grenade', 'bomb', 'molotov', 'c4'];
@@ -925,8 +957,27 @@ function applyBoxityAppearance() {
   else Boxity.dressOutfit(playerData.outfit ?? null);
 }
 applyBoxityAppearance();
-const localRoot = local.root;
+let localRoot = local.root;
 localRoot.position.set(0, 65, 8);
+try {
+  const officialModel = await Boxity.createCharacter(playerData.outfit);
+  if (officialModel?.isObject3D) {
+    officialModel.position.set(0, 65, 8);
+    scene.add(officialModel);
+    officialModel.traverse((child) => {
+      if ((child.isMesh || child.isSkinnedMesh) && /head|cara|face/i.test(String(child.name || ''))) {
+        child.visible = false;
+      }
+    });
+    const officialBox = new THREE.Box3().setFromObject(officialModel);
+    const modelHeight = officialBox.max.y - officialModel.position.y;
+    const eyeHeight = modelHeight > 1.4 && modelHeight < 2.4 ? modelHeight * 0.92 : 1.62;
+    camera.position.set(0, eyeHeight, 0);
+    officialModel.add(camera);
+    local.root.visible = false;
+    localRoot = officialModel;
+  }
+} catch {}
 
 const parachute = new THREE.Group();
 const canopy = new THREE.Mesh(
@@ -1014,6 +1065,9 @@ const ui = {
   shopTabs: document.querySelector('#shop-tabs'),
   shopItems: document.querySelector('#shop-items'),
   shopClose: document.querySelector('#shop-close'),
+  shopCrossLinks: document.querySelector('#shop-cross-links'),
+  shopLinkAmmo: document.querySelector('#shop-link-ammo'),
+  shopLinkAbilities: document.querySelector('#shop-link-abilities'),
   training: document.querySelector('#training'),
   portal: document.querySelector('#portal'),
   toast: document.querySelector('#toast'),
@@ -1577,7 +1631,8 @@ function persist() {
 
 function openShop(kind) {
   openShopKind = kind;
-  ui.shopTitle.textContent = kind === 'guns' ? '🏪 Armería' : kind === 'abilities' ? '⚡ Tienda de Habilidades' : kind === 'ammo' ? '🏪 Tienda de Munición' : '🎒 Botiquines y Bombas';
+  ui.shopTitle.textContent = kind === 'guns' ? '🏪 Armería' : kind === 'abilities' ? '⚡ Tienda de Habilidades' : kind === 'ammo' ? '🏪 Tienda de Munición' : '🎒 Equipamientos';
+  if (ui.shopCrossLinks) ui.shopCrossLinks.hidden = kind !== 'supplies';
   renderShopList();
   ui.shopModal.hidden = false;
   if (document.pointerLockElement) document.exitPointerLock();
@@ -2166,7 +2221,6 @@ function shoot(gun) {
   const ammo = profile.ammo[gun.id];
   if (ammo.mag <= 0) {
     nextShotAt = now + 320;
-    showToast(`${gun.name} sin balas: pulsa R o compra munición.`);
     return;
   }
   nextShotAt = now + gun.fireRate;
@@ -2273,7 +2327,6 @@ function reload() {
   reloadDoneAt = performance.now() + 1400;
   vision.rig.play('reload', performance.now());
   sounds.playReload();
-  showToast('🔄 Recargando...');
 }
 
 function respawn() {
@@ -2889,7 +2942,7 @@ function interact() {
       }
     }
   }
-  if (zone === 'sky' && Math.hypot(localRoot.position.x + 7, localRoot.position.z - 5) < 2.2 && now - trainingAt > 1800) {
+  if (zone === 'sky' && Math.hypot(localRoot.position.x + 32, localRoot.position.z - 6) < 2.2 && now - trainingAt > 1800) {
     trainingAt = now;
     profile.strength += 1;
     profile.maxHealth += 5;
@@ -3111,6 +3164,8 @@ canvas.addEventListener('pointerup', (event) => {
 
 ui.training.addEventListener('click', interact);
 ui.shopClose.addEventListener('click', closeShop);
+ui.shopLinkAmmo?.addEventListener('click', () => openShop('ammo'));
+ui.shopLinkAbilities?.addEventListener('click', () => openShop('abilities'));
 ui.dev.hidden = !Boxity.isCreator();
 ui.dev.addEventListener('click', () => {
   if (fightOpen) return;
@@ -3167,7 +3222,7 @@ Boxity.onEmote((data) => {
   if (remote?.outfit) Boxity.dressOutfit(remote.outfit);
 });
 const remoteAvatars = new Map();
-function spawnRemoteAvatar(entry, index) {
+async function spawnRemoteAvatar(entry, index) {
   if (!entry?.id || remoteAvatars.has(entry.id) || entry.id === playerData.id) return;
   const spec = specFromAppearance({
     skinColor: entry.skinColor,
@@ -3182,7 +3237,18 @@ function spawnRemoteAvatar(entry, index) {
   avatar.root.position.set(Math.sin(angle) * 4.5, 65, 8 + Math.cos(angle) * 4.5);
   avatar.root.rotation.y = angle + Math.PI;
   scene.add(avatar.root);
-  remoteAvatars.set(entry.id, avatar);
+  let shown = avatar;
+  try {
+    const official = await Boxity.createCharacter(entry.outfit);
+    if (official?.isObject3D) {
+      official.position.copy(avatar.root.position);
+      official.rotation.copy(avatar.root.rotation);
+      scene.add(official);
+      avatar.root.visible = false;
+      shown = { root: official, avatar };
+    }
+  } catch {}
+  remoteAvatars.set(entry.id, shown);
 }
 
 Boxity.onPlayerJoin((remote) => {
@@ -3196,9 +3262,9 @@ Boxity.onPlayerJoin((remote) => {
 });
 Boxity.onPlayerLeave((remote) => {
   const id = typeof remote === 'object' ? remote?.id : remote;
-  const avatar = id ? remoteAvatars.get(id) : null;
-  if (avatar) {
-    scene.remove(avatar.root);
+  const shown = id ? remoteAvatars.get(id) : null;
+  if (shown) {
+    scene.remove(shown.root ?? shown.avatar?.root ?? shown);
     remoteAvatars.delete(id);
   }
 });
@@ -3696,8 +3762,9 @@ function animate() {
       fallPeakY = ground;
     }
   } else {
-    localRoot.position.x = THREE.MathUtils.clamp(localRoot.position.x, -8.4, 8.4);
-    localRoot.position.z = THREE.MathUtils.clamp(localRoot.position.z, -8.4, 8.4);
+    localRoot.position.x = THREE.MathUtils.clamp(localRoot.position.x, -57.2, 8.4);
+    const skyZLimit = localRoot.position.x > -8.5 ? 8.4 : 12.4;
+    localRoot.position.z = THREE.MathUtils.clamp(localRoot.position.z, -skyZLimit, skyZLimit);
     resolveCollisions(localRoot.position);
     const ground = 65;
     if (localRoot.position.y > ground || verticalVelocity > 0) {
@@ -3766,7 +3833,6 @@ function animate() {
       ammo.mag += taken;
       ammo.reserve -= taken;
       persist();
-      showToast(`🔄 Recargada: ${ammo.mag} / reserva ${ammo.reserve}`);
     }
   }
   for (let index = activeFlashes.length - 1; index >= 0; index -= 1) {

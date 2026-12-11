@@ -96,6 +96,9 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 #podium-next { margin-top: 10px; width: 100%; }
 #mute { opacity: .85; }
 
+#shop-cross-links { display: flex; gap: 6px; margin-left: auto; }
+#shop-cross-links[hidden] { display: none; }
+
 /* Transición cinematográfica rojo-negra de muerte (1.8s) */
 #death-overlay {
   position: fixed;

@@ -122,6 +122,14 @@ export async function init() {
     }
     try {
       platformEnv = S.env ?? (typeof S.getEnv === 'function' ? await S.getEnv() : null) ?? null;
+      const portal = S.portal ?? {};
+      const inIframe = typeof portal.isInIframe === 'function'
+        ? portal.isInIframe()
+        : (typeof window !== 'undefined' && window.self !== window.top);
+      const embedded = typeof portal.isEmbeddedInLegion === 'function'
+        ? portal.isEmbeddedInLegion()
+        : Boolean(inIframe);
+      platformEnv = { ...(platformEnv ?? {}), inIframe: Boolean(inIframe), embeddedInLegion: Boolean(embedded) };
     } catch {
       platformEnv = S.env ?? null;
     }
@@ -477,6 +485,36 @@ export function dressOutfit(key) {
   return key ?? player.outfit;
 }
 
+export async function createCharacter(outfitKey = null) {
+  const S = sdk();
+  const create = pickMethod(S?.character, ['create', 'createCharacter', 'spawn', 'instantiate']);
+  if (!create) return null;
+  const key = outfitKey ?? player.outfit;
+  let model = null;
+  try {
+    model = await create(key ? { outfit: key, outfitKey: key } : {});
+  } catch {
+    try {
+      model = await create();
+    } catch {
+      return null;
+    }
+  }
+  if (model == null) return null;
+  if (key) {
+    const dressInstance = pickMethod(model, ['dress']);
+    if (dressInstance) {
+      try {
+        await dressInstance(key);
+      } catch {}
+    }
+    try {
+      await Promise.resolve(S?.character?.dress?.(key));
+    } catch {}
+  }
+  return model;
+}
+
 export function getSettings() {
   const settings = sdk()?.settings;
   if (!settings) return {};
@@ -551,6 +589,7 @@ if (typeof window !== 'undefined') {
     onReset,
     onEmote,
     dressOutfit,
+    createCharacter,
     getSettings,
     onSettings,
     reportStats,
