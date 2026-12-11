@@ -125,19 +125,54 @@ const heliRotors = [];
 heliRotors.push(makeHeli(scene, 0, LOBBY_Y + 2.2, -26, 0xb3402f));
 heliRotors.push(makeHeli(scene, 34, LOBBY_Y + 2.2, -26, 0x2f5db3));
 
+const lookLabels = [];
+
+function makeLabelSprite(text, colorCss) {
+  const cnv = document.createElement('canvas');
+  cnv.width = 512;
+  cnv.height = 128;
+  const ctx = cnv.getContext('2d');
+  ctx.fillStyle = '#111827e0';
+  ctx.roundRect(6, 6, 500, 116, 26);
+  ctx.fill();
+  ctx.strokeStyle = colorCss;
+  ctx.lineWidth = 8;
+  ctx.roundRect(6, 6, 500, 116, 26);
+  ctx.stroke();
+  ctx.fillStyle = colorCss;
+  ctx.font = 'bold 72px Inter, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 256, 68);
+  const tex = new THREE.CanvasTexture(cnv);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
+  sprite.scale.set(6.4, 1.6, 1);
+  return sprite;
+}
+
 function buildLobby() {
   solid(40, 1, 26, 0x9aa2ad, -38, LOBBY_Y - 0.5, 0);
   solid(40, 0.35, 0.5, 0xd7dce3, -38, LOBBY_Y + 0.1, -12.9);
   solid(40, 0.35, 0.5, 0xd7dce3, -38, LOBBY_Y + 0.1, 12.9);
   solid(0.5, 0.35, 26, 0xd7dce3, -57.9, LOBBY_Y + 0.1, 0);
-  solid(6, 0.5, 3.4, 0x8b939e, -20.5, LOBBY_Y, 0);
-  solid(7, 4.2, 3, 0x2e3338, -44, LOBBY_Y + 2.1, -9.5);
-  solid(6.4, 2.6, 0.15, 0xf3c53d, -44, LOBBY_Y + 1.9, -7.95);
-  solid(7, 4.2, 3, 0x3f5d3a, -32, LOBBY_Y + 2.1, -9.5);
-  solid(6.4, 2.6, 0.15, 0xf3c53d, -32, LOBBY_Y + 1.9, -7.95);
-  const pad = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 0.18, 24), new THREE.MeshStandardMaterial({ color: 0xf3c53d, roughness: 0.3, metalness: 0.6 }));
-  pad.position.set(-38, LOBBY_Y + 0.1, 5);
-  scene.add(pad);
+  solid(0.5, 0.35, 26, 0xd7dce3, -18.1, LOBBY_Y + 0.1, 0);
+
+  const markers = [
+    { name: 'NORTE', x: -38, z: -10.5, color: 0xe23b3b, css: '#ff7b7b' },
+    { name: 'SUR', x: -38, z: 10.5, color: 0x3d6bd6, css: '#7fb2ff' },
+    { name: 'ESTE', x: -21, z: 0, color: 0x3da66b, css: '#7fe0a8' },
+    { name: 'OESTE', x: -55, z: 0, color: 0xf3c53d, css: '#ffd24b' },
+  ];
+  for (const m of markers) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.6, 2.6, 0.6), new THREE.MeshStandardMaterial({ color: m.color, roughness: 0.5 }));
+    post.position.set(m.x, LOBBY_Y + 1.3, m.z);
+    scene.add(post);
+    addColliderBox(new THREE.Vector3(m.x - 0.4, LOBBY_Y, m.z - 0.4), new THREE.Vector3(m.x + 0.4, LOBBY_Y + 2.6, m.z + 0.4));
+    const label = makeLabelSprite(m.name, m.css);
+    label.position.set(m.x, LOBBY_Y + 3.6, m.z);
+    scene.add(label);
+    lookLabels.push({ name: m.name, x: m.x, z: m.z });
+  }
 }
 
 function buildTown() {
@@ -962,8 +997,6 @@ function useSpecialty() {
 }
 
 const interactables = [
-  { x: -44, y: LOBBY_Y, z: -7.5, r: 3.6, label: '🔫 Abrir Armería [E]', kind: 'weapons' },
-  { x: -32, y: LOBBY_Y, z: -7.5, r: 3.6, label: '🎒 Abrir Equipamientos [E]', kind: 'items' },
   { x: 0, y: LOBBY_Y + 2.2, z: -22.4, r: 4.5, label: '🪂 Saltar al Pueblo [E]', kind: 'jump' },
   { x: 34, y: LOBBY_Y + 2.2, z: -22.4, r: 4.5, label: '🪂 Saltar al Pueblo [E]', kind: 'jump' },
 ];
@@ -979,7 +1012,28 @@ function updateInteract() {
       break;
     }
   }
-  if (ui.roomStatus) ui.roomStatus.textContent = nearInteract ? nearInteract.label : statusText();
+  const camInfo = cameraReadout();
+  if (ui.roomStatus) ui.roomStatus.textContent = (nearInteract ? nearInteract.label + ' · ' : '') + camInfo;
+}
+
+function cameraReadout() {
+  const p = playerRoot.position;
+  const yawDeg = Math.round(THREE.MathUtils.euclideanModulo(vision.vision.yaw, Math.PI * 2) * 180 / Math.PI);
+  const fwd = { x: -Math.sin(vision.vision.yaw), z: -Math.cos(vision.vision.yaw) };
+  let best = null;
+  let bestAngle = 0.7;
+  for (const label of lookLabels) {
+    const vx = label.x - p.x;
+    const vz = label.z - p.z;
+    const len = Math.hypot(vx, vz) || 1;
+    const dot = (vx / len) * fwd.x + (vz / len) * fwd.z;
+    const angle = Math.acos(THREE.MathUtils.clamp(dot, -1, 1));
+    if (angle < bestAngle) {
+      bestAngle = angle;
+      best = label.name;
+    }
+  }
+  return '🎥 yaw ' + yawDeg + '°' + (best ? ' · Mirando: ' + best : '');
 }
 
 function statusText() {
@@ -1256,8 +1310,8 @@ function updatePlayer(dt, now) {
 
   const sin = Math.sin(vision.vision.yaw);
   const cos = Math.cos(vision.vision.yaw);
-  const dx = (moveX * cos - moveZ * sin) * speed * dt + (dashing ? mov.dashDir.x * DASH_SPEED * dt : 0);
-  const dz = (moveZ * cos + moveX * sin) * speed * dt + (dashing ? mov.dashDir.z * DASH_SPEED * dt : 0);
+  const dx = (moveX * cos + moveZ * sin) * speed * dt + (dashing ? mov.dashDir.x * DASH_SPEED * dt : 0);
+  const dz = (moveZ * cos - moveX * sin) * speed * dt + (dashing ? mov.dashDir.z * DASH_SPEED * dt : 0);
 
   player.grounded = false;
   moveWithCollisions(playerRoot.position, new THREE.Vector3(dx, 0, dz));
@@ -1621,13 +1675,18 @@ function doSlide(now = performance.now()) {
 
 function doDash(now = performance.now()) {
   if (!canControl()) return;
-  let dx = 0;
-  let dz = 0;
-  if (keys.has('keyw')) dz -= 1;
-  if (keys.has('keys')) dz += 1;
-  if (keys.has('keya')) dx -= 1;
-  if (keys.has('keyd')) dx += 1;
-  if (!dx && !dz) dz = -1;
+  let mx = 0;
+  let mz = 0;
+  if (keys.has('keyw')) mz -= 1;
+  if (keys.has('keys')) mz += 1;
+  if (keys.has('keya')) mx -= 1;
+  if (keys.has('keyd')) mx += 1;
+  if (!mx && !mz) mz = -1;
+  const yaw = vision.vision.yaw;
+  const s = Math.sin(yaw);
+  const c = Math.cos(yaw);
+  const dx = mx * c + mz * s;
+  const dz = mz * c - mx * s;
   if (tryDash(mov, now, dx, dz)) {
     sounds.playDash();
     vision.rig.playDash(300);
