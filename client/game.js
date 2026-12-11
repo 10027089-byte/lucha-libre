@@ -6,7 +6,6 @@ import { ITEMS, ITEM_BY_ID } from './items.js';
 import * as sounds from './sounds.js';
 import { ABILITIES, ABILITY_BY_ID, RARITY_BY_ID, abilityDuration, upgradeCost, MAX_LEVEL } from './abilities.js';
 import { createVision } from './vision.js';
-import { createTrailer } from './cinematica.js';
 import { createMovimientos, trySlide, tryDash, SLIDE_SPEED, DASH_SPEED } from './movimientos.js';
 import * as Boxity from './boxity.js';
 import './styles.css';
@@ -1121,7 +1120,7 @@ function selectSpecialty(id) {
 
 function activateSpecialty() {
   const now = performance.now();
-  if (dying || openShopKind || podiumOpen || trailer.active) return;
+  if (dying || openShopKind || podiumOpen) return;
   if (zone !== 'town' || (!fightOpen && !practiceMode)) {
     showToast('📡 Las especialidades se usan en combate (pueblo).');
     return;
@@ -3027,7 +3026,7 @@ refreshTouchUi();
 canvas.addEventListener('contextmenu', (event) => event.preventDefault());
 canvas.addEventListener('mousedown', () => {
   window.focus();
-  if (openShopKind || podiumOpen || trailer.active || dying) return;
+  if (openShopKind || podiumOpen || dying) return;
   if (window.matchMedia?.('(pointer: coarse)')?.matches && !document.pointerLockElement) return;
   if (document.pointerLockElement !== canvas) {
     try {
@@ -3223,27 +3222,9 @@ function applySettings(settings = {}) {
 }
 Boxity.onSettings(applySettings);
 
-const trailer = createTrailer({
-  scene,
-  camera,
-  playerRoot: localRoot,
-  head: local.head,
-  parachute,
-  rig: vision.rig.rig,
-  onDone: () => {
-    document.body.classList.remove('cinematic-playing');
-    vision.yaw = 0;
-    camera.rotation.set(0, 0, 0);
-    window.focus();
-    sounds.resumeAudio();
-    reclaimControl();
-    Boxity.gameplayStart();
-  },
-});
-let trailerStartedAt = 0;
 function reclaimControl() {
   window.focus();
-  if (openShopKind || podiumOpen || dying || trailer.active) return;
+  if (openShopKind || podiumOpen || dying) return;
   if (window.matchMedia?.('(pointer: coarse)')?.matches) return;
   if (document.pointerLockElement === canvas) return;
   try {
@@ -3251,11 +3232,8 @@ function reclaimControl() {
     lockRequest?.catch?.(() => {});
   } catch {}
 }
-if (trailer.shouldPlay()) {
-  Boxity.gameplayStop();
-  trailerStartedAt = performance.now();
-  trailer.start();
-}
+window.focus();
+reclaimControl();
 
 function resize() {
   const width = window.innerWidth;
@@ -3616,19 +3594,6 @@ function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
   const now = performance.now();
-  if (trailer.active) {
-    if (trailerStartedAt && now - trailerStartedAt > 46000) {
-      try { trailer.skip?.(); } catch {}
-    } else {
-      try {
-        trailer.update(now);
-      } catch {
-        try { trailer.skip?.(); } catch {}
-      }
-    }
-    renderer.render(scene, camera);
-    return;
-  }
   if (dying) {
     if (!deathStartAt || now - deathStartAt > 3000) {
       dying = false;

@@ -96,19 +96,6 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 #podium-next { margin-top: 10px; width: 100%; }
 #mute { opacity: .85; }
 
-#cinema { position: fixed; inset: 0; z-index: 90; pointer-events: none; transition: opacity .9s ease; }
-#cinema.fade { opacity: 0; }
-.cinema-bar { position: absolute; left: 0; right: 0; height: 12vh; background: #000; transition: transform 1s ease; }
-.cinema-bar.top { top: 0; transform: translateY(-100%); }
-.cinema-bar.bottom { bottom: 0; transform: translateY(100%); }
-#cinema.play .cinema-bar { transform: translateY(0); }
-#cinema-subtitle { position: absolute; left: 50%; bottom: 15vh; transform: translateX(-50%); max-width: 90vw; text-align: center; font-weight: 800; font-size: clamp(17px, 3.2vw, 32px); letter-spacing: .12em; color: #fff; text-shadow: 0 2px 16px #000e, 0 0 34px #0009; opacity: 0; transition: opacity .6s ease; }
-#cinema-subtitle.show { opacity: 1; }
-#cinema-final { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 0 8vw; text-align: center; font-weight: 900; font-size: clamp(19px, 3.8vw, 42px); line-height: 1.35; color: #ffd24b; text-shadow: 0 0 26px #ff8c28cc, 0 2px 12px #000d; opacity: 0; transition: opacity .8s ease; }
-#cinema-final.show { opacity: 1; }
-#cinema-skip { position: absolute; top: calc(12vh + 14px); right: 18px; pointer-events: auto; background: #0b122088; color: #cbd5e1; border: 1px solid #ffffff40; border-radius: 10px; padding: 6px 12px; font-size: .8rem; cursor: pointer; }
-#cinema-skip:hover { background: #ffffff22; }
-
 /* Transición cinematográfica rojo-negra de muerte (1.8s) */
 #death-overlay {
   position: fixed;
@@ -149,22 +136,6 @@ body.in-combat #specialty-bar,
 body.in-combat #training,
 body.in-combat #portal,
 body.in-combat #dev-simulate { display: none !important; }
-
-/* Durante la cinemática solo se ven barras, subtítulo y botón Saltar */
-body.cinematic-playing #hud,
-body.cinematic-playing #quick-bar,
-body.cinematic-playing #specialty-bar,
-body.cinematic-playing #mode-panel,
-body.cinematic-playing #dev-simulate,
-body.cinematic-playing #touch-controls,
-body.cinematic-playing #minimap,
-body.cinematic-playing #toast,
-body.cinematic-playing #portal,
-body.cinematic-playing #training,
-body.cinematic-playing #podium-overlay,
-body.cinematic-playing #death-overlay { display: none !important; }
-body.cinematic-playing #cinema { pointer-events: none; }
-body.cinematic-playing #cinema-skip { pointer-events: auto; }
 
 @media (pointer: coarse), (max-width: 720px) {
   #specialty-bar { bottom: 196px; transform: translateX(-50%) scale(.82); }
