@@ -1339,6 +1339,8 @@ function updatePlayer(dt, now) {
   const dx = (moveX * cos + moveZ * sin) * speed * dt + (dashing ? mov.dashDir.x * DASH_SPEED * dt : 0);
   const dz = (moveZ * cos - moveX * sin) * speed * dt + (dashing ? mov.dashDir.z * DASH_SPEED * dt : 0);
 
+  const wasGrounded = player.grounded;
+  const fallSpeed = player.vel.y;
   player.grounded = false;
   moveWithCollisions(playerRoot.position, new THREE.Vector3(dx, 0, dz));
   player.vel.y -= GRAVITY * dt;
@@ -1350,6 +1352,9 @@ function updatePlayer(dt, now) {
     toast('🪂 ¡Paracaídas abierto!');
   }
   moveWithCollisions(playerRoot.position, new THREE.Vector3(0, player.vel.y * dt, 0));
+  if (player.grounded && !wasGrounded && fallSpeed < -4) {
+    vision.rig.playLand(Math.min(1, -fallSpeed / 16));
+  }
 
   if (playerRoot.position.y < -10) {
     playerRoot.position.copy(SPAWN);

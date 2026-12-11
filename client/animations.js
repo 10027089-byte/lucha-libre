@@ -93,6 +93,8 @@ export function createFirstPersonRig(camera, palette = null, hooks = {}) {
     bobT: 0,
     recoil: 0,
     spinSpeed: 0,
+    airBlend: 0,
+    landK: 0,
     action: null,
     actionStart: 0,
     actionDur: 0,
@@ -197,6 +199,8 @@ export function createFirstPersonRig(camera, palette = null, hooks = {}) {
     state.spinSpeed = Math.max(0, state.spinSpeed - step * 30);
     state.swayX *= Math.max(0, 1 - step * 6);
     state.swayY *= Math.max(0, 1 - step * 6);
+    state.airBlend += ((state.airborne ? 1 : 0) - state.airBlend) * Math.min(1, step * 9);
+    state.landK = Math.max(0, state.landK - step * 4);
 
     const bobAmp = state.moving * (state.sprinting ? 0.03 : 0.016) * (1 - state.aimBlend * 0.7);
     state.bobT += step * (state.sprinting ? 13 : 9) * Math.max(0.3, state.moving);
@@ -211,9 +215,9 @@ export function createFirstPersonRig(camera, palette = null, hooks = {}) {
       THREE.MathUtils.lerp(basePose.rot.z, adsPose.rot.z, state.aimBlend)
     );
     weaponRig.position.x += bobX - state.swayX * 0.02;
-    weaponRig.position.y += bobY + breathY - state.swayY * 0.02 - (state.crouch ? 0.03 : 0) - state.slideTilt * 0.05;
+    weaponRig.position.y += bobY + breathY - state.swayY * 0.02 - (state.crouch ? 0.03 : 0) - state.slideTilt * 0.05 - state.airBlend * 0.045 - state.landK * 0.09;
     weaponRig.position.z += state.recoil * 0.07;
-    weaponRig.rotation.x -= state.recoil * 0.14;
+    weaponRig.rotation.x -= state.recoil * 0.14 - state.airBlend * 0.1 - state.landK * 0.22;
     weaponRig.rotation.z += state.slideTilt * 0.25;
 
     let actionT = -1;
@@ -382,6 +386,9 @@ export function createFirstPersonRig(camera, palette = null, hooks = {}) {
     playInspect: (dur = 1800) => startAction('inspect', dur),
     playCelebrate: (dur = 1200) => startAction('celebrate', dur),
     playDash: (dur = 300) => startAction('dash', dur),
+    playLand(strength = 0.6) {
+      state.landK = THREE.MathUtils.clamp(state.landK + strength, 0, 1);
+    },
     addSway,
     isBusy: () => Boolean(state.action),
     update,
