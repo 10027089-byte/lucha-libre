@@ -507,6 +507,7 @@ function makeBlockyAvatar(colors = {}, props = {}) {
     root.add(arm);
     const leg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.75, 0.24), pants);
     leg.position.set(side * 0.18, 0.37, 0);
+    leg.userData.leg = side;
     root.add(leg);
   }
   root.traverse((o) => { o.frustumCulled = false; });
@@ -1517,7 +1518,8 @@ function updateRemotes(dt) {
     const t = remoteTargets.get(id);
     if (t) Object.assign(remote.target, t);
     remote.root.position.lerp(new THREE.Vector3(remote.target.x, remote.target.y, remote.target.z), Math.min(1, dt * 8));
-    const dy = remote.target.yaw - remote.root.rotation.y;
+    const desired = remote.target.yaw + Math.PI;
+    const dy = desired - remote.root.rotation.y;
     remote.root.rotation.y += Math.atan2(Math.sin(dy), Math.cos(dy)) * Math.min(1, dt * 8);
     remote.root.scale.y = remote.target.crouch ? 0.7 : 1;
   }
@@ -1573,6 +1575,7 @@ function frameUpdate(dt, now) {
   updateEffects(dt);
   updateRemotes(dt);
   updateInteract();
+  updateLocalBody(dt);
   vision.update(dt, now);
 
   hudTimer -= dt;
@@ -1777,6 +1780,23 @@ window.addEventListener('mouseup', (event) => {
 
 window.addEventListener('contextmenu', (event) => event.preventDefault());
 
+window.addEventListener('pagehide', () => {
+  try {
+    Boxity.gameplayStop();
+  } catch {}
+});
+window.addEventListener('beforeunload', () => {
+  try {
+    Boxity.gameplayStop();
+  } catch {}
+});
+document.addEventListener('visibilitychange', () => {
+  try {
+    if (document.hidden) Boxity.gameplayStop();
+    else Boxity.gameplayStart();
+  } catch {}
+});
+
 function toggleMuteUi() {
   const muted = sounds.toggleMuted();
   if (ui.mute) ui.mute.textContent = muted ? '🔇' : '🔊';
@@ -1938,6 +1958,46 @@ if (fightPad) {
 
 // ---------- Boot ----------
 let localAvatarSpec = null;
+let localBody = null;
+let localWalkT = 0;
+
+function buildLocalBody() {
+  Boxity.createCharacter(player.outfit ?? null).then((model) => {
+    if (!model || !model.isObject3D) model = makeBlockyAvatar(Boxity.getAppearance() ?? {}, localAvatarSpec?.proportions ?? {});
+    applyProportionsHeight(model, localAvatarSpec?.proportions ?? {});
+    model.traverse((o) => {
+      if (o.name && /head|cara|face/i.test(o.name)) o.visible = false;
+      o.frustumCulled = false;
+      o.castShadow = false;
+    });
+    playerRoot.add(model);
+    localBody = model;
+  }).catch((err) => {
+    console.warn('[Boxity] local body', err);
+    try {
+      const model = makeBlockyAvatar(Boxity.getAppearance() ?? {}, localAvatarSpec?.proportions ?? {});
+      applyProportionsHeight(model, localAvatarSpec?.proportions ?? {});
+      model.traverse((o) => {
+        if (o.name && /head|cara|face/i.test(o.name)) o.visible = false;
+        o.frustumCulled = false;
+      });
+      playerRoot.add(model);
+      localBody = model;
+    } catch {}
+  });
+}
+
+function updateLocalBody(dt) {
+  if (!localBody) return;
+  localBody.rotation.y = vision.vision.yaw + Math.PI;
+  const moving = keys.has('keyw') || keys.has('keya') || keys.has('keys') || keys.has('keyd') || touchMove.active;
+  const sprinting = (keys.has('shiftleft') || keys.has('shiftright')) && moving;
+  localWalkT += dt * (moving ? (sprinting ? 13 : 9) : 0);
+  const swing = moving ? Math.sin(localWalkT) * (sprinting ? 0.7 : 0.45) : 0;
+  localBody.traverse((o) => {
+    if (o.userData?.leg) o.rotation.x = swing * o.userData.leg;
+  });
+}
 
 function startEngine() {
   if (startEngine.done) return;
@@ -1954,6 +2014,7 @@ function startEngine() {
       const palette = { ...Boxity.getAppearance() };
       if (spec.skinTextureUrl) palette.skinTexture = spec.skinTextureUrl;
       vision.rig.setPalette(palette);
+      buildLocalBody();
     }).catch((err) => console.warn('[Boxity] avatar spec', err));
   } catch (err) {
     console.warn('[Boxity] avatar spec', err);
@@ -1971,7 +2032,7 @@ function startEngine() {
   try {
     Boxity.onPlayerJoin((remote) => {
       const id = remote?.id ?? remote?.playerId ?? remote?.userId;
-      if (id != null) spawnRemoteAvatar(id, remote);
+      if (id != null && id !== Boxity.getPlayer()?.id) spawnRemoteAvatar(id, remote);
     });
   } catch (err) {
     console.warn('[Boxity] join', err);
@@ -1989,7 +2050,7 @@ function startEngine() {
       const entries = Array.isArray(state) ? state : state && typeof state === 'object' ? [state] : [];
       for (const entry of entries) {
         const id = entry.id ?? entry.playerId ?? entry.userId;
-        if (id == null) continue;
+        if (id == null || id === Boxity.getPlayer()?.id) continue;
         let remote = remotes.get(id);
         if (!remote) {
           spawnRemoteAvatar(id, entry);

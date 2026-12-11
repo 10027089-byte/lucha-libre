@@ -121,17 +121,29 @@ function dispatchJoin(remote) {
   }
 }
 
+function slugFromPlatform() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const fromQuery = params.get('gameSlug') ?? params.get('game') ?? params.get('slug') ?? params.get('gameId');
+    if (fromQuery) return fromQuery;
+    const match = window.location.pathname.match(/games\/([\w-]+)/);
+    if (match) return match[1];
+  } catch {}
+  return GAME_SLUG;
+}
+
 export async function init() {
   const S = await waitForSdk();
   if (S) {
     if (!sdkInited) {
       try {
-        await S.init?.({ gameId: GAME_SLUG, gameSlug: GAME_SLUG });
+        const slug = slugFromPlatform();
+        await S.init?.({ gameId: slug, gameSlug: slug });
         sdkInited = true;
       } catch {}
     }
     try {
-      platformEnv = S.env ?? (typeof S.getEnv === 'function' ? await S.getEnv() : null) ?? null;
+      platformEnv = S.environment ?? S.env ?? (typeof S.getEnv === 'function' ? await S.getEnv() : null) ?? null;
       const portal = S.portal ?? {};
       const inIframe = typeof portal.isInIframe === 'function'
         ? portal.isInIframe()
@@ -147,13 +159,27 @@ export async function init() {
       await S.game?.loadingStart?.();
     } catch {}
     let user = null;
-    try {
-      user = await S.auth?.getUser?.();
-    } catch {}
-    if (!user) {
+    const authApi = S.auth ?? S;
+    for (const name of ['getUser', 'getCurrentUser', 'user', 'me']) {
       try {
-        user = await S.auth?.getGuest?.();
+        if (typeof authApi?.[name] === 'function') {
+          user = await authApi[name]();
+          if (user) break;
+        } else if (authApi?.[name] && typeof authApi[name] === 'object') {
+          user = authApi[name];
+          break;
+        }
       } catch {}
+    }
+    if (!user) {
+      for (const name of ['getGuest', 'getGuestUser', 'guest']) {
+        try {
+          if (typeof authApi?.[name] === 'function') {
+            user = await authApi[name]();
+            if (user) break;
+          }
+        } catch {}
+      }
     }
     if (user && typeof user === 'object') {
       player.id = user.id ?? user.playerId ?? player.id;
