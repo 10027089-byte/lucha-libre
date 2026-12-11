@@ -272,6 +272,10 @@ export function playDash() {
   tone({ type: 'sine', freq: 320, freqEnd: 720, duration: 0.14, volume: 0.12 });
 }
 
+export function playBeep(final = false) {
+  tone({ type: 'sine', freq: final ? 990 : 640, duration: 0.12, volume: 0.12 });
+}
+
 export function playZoneAlarm() {
   tone({ type: 'square', freq: 660, duration: 0.16, volume: 0.12 });
   tone({ type: 'square', freq: 495, duration: 0.22, volume: 0.12, delay: 0.2 });

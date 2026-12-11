@@ -141,7 +141,7 @@ function makeHeliShell(accentColor) {
   return { group: shell, main: shellMain, tail: shellTail };
 }
 const heliBlue = makeHeliShell(0x2e6dd8);
-heliBlue.group.position.set(27, 60.5, -6);
+heliBlue.group.position.set(27, 63.7, -6);
 heliBlue.group.rotation.y = 0.55;
 heliBlue.group.visible = false;
 scene.add(heliBlue.group);
@@ -1035,6 +1035,9 @@ let energyUntil = 0;
 let roomSize = 1;
 let fightOpen = false;
 let practiceMode = false;
+let deployCountdownActive = false;
+let deployCountdownEndsAt = 0;
+let deployCountdownBeep = -1;
 let roundActive = false;
 let roundEndsAt = 0;
 let roundKills = new Map();
@@ -1086,6 +1089,8 @@ const ui = {
   modePanel: document.querySelector('#mode-panel'),
   modeFfa: document.querySelector('#mode-ffa'),
   modeTeams: document.querySelector('#mode-teams'),
+  modeSimulate: document.querySelector('#simulate-six'),
+  deployCountdown: document.querySelector('#deploy-countdown'),
   podium: document.querySelector('#podium'),
   podiumList: document.querySelector('#podium-list'),
   podiumNext: document.querySelector('#podium-next'),
@@ -1114,6 +1119,7 @@ if (ui.mute) {
 }
 if (ui.modeFfa) ui.modeFfa.addEventListener('click', () => setGameMode('ffa'));
 if (ui.modeTeams) ui.modeTeams.addEventListener('click', () => setGameMode('teams'));
+if (ui.modeSimulate) ui.modeSimulate.addEventListener('click', simulateSixPlayers);
 if (ui.podiumNext) ui.podiumNext.addEventListener('click', resumeNextRound);
 if (ui.modeFfa) ui.modeFfa.classList.toggle('active', profile.gameMode === 'ffa');
 if (ui.modeTeams) ui.modeTeams.classList.toggle('active', profile.gameMode === 'teams');
@@ -1950,9 +1956,11 @@ function updateHeldMesh() {
 function refreshHud() {
   const roomLabel = `${roomSize}/16`;
   ui.room.textContent = roomLabel;
-  ui.status.textContent = fightOpen
-    ? '🔥 ¡Combate Todos contra Todos abierto en el pueblo!'
-    : `⏳ Esperando jugadores: ${roomSize}/3 mínimo para iniciar la pelea en el pueblo`;
+  ui.status.textContent = deployCountdownActive
+    ? '⏳ Iniciando partida...'
+    : fightOpen
+      ? '🔥 ¡Combate abierto en el pueblo!'
+      : `⏳ Esperando jugadores: ${roomSize}/6 mínimo (👥 Simular 6 Jugadores)`;
   ui.health.textContent = `${Math.ceil(profile.health)} / ${profile.maxHealth}`;
   ui.damage.textContent = effectiveDamage();
   ui.money.textContent = `$${profile.money}`;
@@ -1976,7 +1984,7 @@ function refreshHud() {
   document.body.classList.toggle('in-combat', zone === 'town');
   for (const card of specCards) card.classList.toggle('active', card.dataset.spec === profile.specialty);
   if (ui.specHint) ui.specHint.textContent = zone === 'sky' ? `${SPECIALTIES[profile.specialty].icon} ${SPECIALTIES[profile.specialty].hint}` : '';
-  if (ui.modePanel) ui.modePanel.hidden = zone !== 'sky' || fightOpen;
+  if (ui.modePanel) ui.modePanel.hidden = zone !== 'sky' || fightOpen || deployCountdownActive;
   ui.portal.hidden = true;
   ui.rebirth.disabled = profile.money < 1500;
   updateHotbar();
@@ -2092,6 +2100,79 @@ function startFight() {
   refreshHud();
 }
 
+const SIM_NAMES = ['Luchador Sim 1', 'Luchador Sim 2', 'Luchador Sim 3', 'Luchador Sim 4', 'Luchador Sim 5'];
+const SIM_TOWN_SPOTS = [
+  { x: 4, z: -6 }, { x: -5, z: -8 }, { x: 6, z: 4 }, { x: -6, z: 6 }, { x: 0, z: -14 },
+];
+const SIM_COLORS = [0xc23b3b, 0x2e6dd8, 0x74c894, 0xc18ae0, 0xf4ca62];
+
+function startDeployCountdown() {
+  deployCountdownActive = true;
+  deployCountdownEndsAt = performance.now() + 10000;
+  deployCountdownBeep = -1;
+  if (ui.deployCountdown) ui.deployCountdown.hidden = false;
+  if (ui.modePanel) ui.modePanel.hidden = true;
+  refreshHud();
+}
+
+function updateDeployCountdown(now) {
+  if (!deployCountdownActive) return;
+  const remaining = Math.max(0, deployCountdownEndsAt - now);
+  const total = Math.ceil(remaining / 1000);
+  if (ui.deployCountdown) {
+    ui.deployCountdown.textContent = `⏳ Iniciando partida en 0:${String(total).padStart(2, '0')}...`;
+  }
+  if (total <= 3 && total !== deployCountdownBeep) {
+    deployCountdownBeep = total;
+    sounds.playBeep(total === 0);
+  }
+  if (remaining <= 0) deployToHelicopters();
+}
+
+function deployToHelicopters() {
+  deployCountdownActive = false;
+  if (ui.deployCountdown) ui.deployCountdown.hidden = true;
+  fightOpen = true;
+  startRound();
+  verticalVelocity = 0;
+  grounded = true;
+  fallPeakY = 65;
+  localRoot.position.set(0, 65, 2);
+  vision.yaw = 0;
+  let blueSlot = 0;
+  let redSlot = 0;
+  for (const bot of others) {
+    if (bot.practice) continue;
+    if (bot.team === 'blue') {
+      bot.root.position.set(27 + Math.cos(blueSlot * 2.1) * 1.7, 65, -6 + Math.sin(blueSlot * 2.1) * 1.7);
+      blueSlot += 1;
+    } else {
+      bot.root.position.set(Math.cos(redSlot * 2.1) * 1.7, 65, 2 + Math.sin(redSlot * 2.1) * 1.7);
+      redSlot += 1;
+    }
+  }
+  sounds.playBell();
+  showToast(profile.gameMode === 'teams'
+    ? '🚁 Estás en el Helicóptero Rojo: camina a la compuerta y pulsa [E] para saltar.'
+    : '🚁 Estás en el Helicóptero de Despliegue: camina a la compuerta y pulsa [E] para saltar.');
+  refreshHud();
+}
+
+function simulateSixPlayers() {
+  if (fightOpen || deployCountdownActive || dying) return;
+  roomSize = 6;
+  if (ui.modeSimulate) ui.modeSimulate.disabled = true;
+  for (let index = 0; index < SIM_TOWN_SPOTS.length; index += 1) {
+    addBot(index, { x: SIM_TOWN_SPOTS[index].x, y: 0, z: SIM_TOWN_SPOTS[index].z });
+  }
+  for (let index = 0; index < SIM_TOWN_SPOTS.length; index += 1) {
+    spawnRemoteAvatar({ id: `sim-${index}`, name: SIM_NAMES[index], skinColor: 0xe7b899, shirtColor: SIM_COLORS[index] }, index + 1);
+  }
+  sounds.playBell();
+  showToast('👥 Sala llena: 6/6 jugadores. ¡Preparados!');
+  startDeployCountdown();
+}
+
 function changeZone(nextZone) {
   zone = nextZone;
   parachuteActive = false;
@@ -2122,6 +2203,13 @@ function launchToTown() {
   startRound();
   parachuteActive = false;
   parachute.visible = false;
+  let botSpot = 0;
+  for (const bot of others) {
+    if (bot.practice) continue;
+    const spot = SIM_TOWN_SPOTS[botSpot % SIM_TOWN_SPOTS.length];
+    bot.root.position.set(spot.x, 0, spot.z);
+    botSpot += 1;
+  }
   localRoot.position.set(0, 40, 0);
   verticalVelocity = -2;
   grounded = false;
@@ -2961,7 +3049,7 @@ function interact() {
   }
   if (zone === 'sky' && Math.hypot(localRoot.position.x - 8.4, localRoot.position.z) < 3.0) {
     if (fightOpen || practiceMode) launchToTown();
-    else showToast('⏳ La compuerta se abre cuando haya 3 luchadores.');
+    else showToast('⏳ La compuerta abre al iniciar la partida (pulsa 👥 Simular 6 Jugadores).');
     return;
   }
   if (zone === 'town') {
@@ -3860,6 +3948,7 @@ function frameUpdate() {
   updateBotGrenades(dt, now);
   updateBombs(dt, now);
   updateFireZones(dt, now);
+  updateDeployCountdown(now);
   updateRound(now);
   updateAbility(now);
   updateDeployables(dt, now);

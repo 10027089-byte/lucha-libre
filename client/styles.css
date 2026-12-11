@@ -88,6 +88,8 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
 #damage-indicator { position: absolute; left: 50%; top: 50%; width: 150px; height: 150px; margin: -75px 0 0 -75px; border-radius: 50%; pointer-events: none; opacity: 0; transition: opacity .45s; background: conic-gradient(from -24deg, #ff2f3f 0deg, #ff6b5e 24deg, #ff2f3f 48deg, transparent 48deg); -webkit-mask: radial-gradient(circle, transparent 40%, #000 45%, #000 55%, transparent 60%); mask: radial-gradient(circle, transparent 40%, #000 45%, #000 55%, transparent 60%); filter: drop-shadow(0 0 9px #ff2f3f99); }
 #damage-indicator.visible { opacity: .95; transition: opacity .05s; }
 #mode-panel { position: absolute; left: 50%; bottom: 112px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid #ffffff45; border-radius: 12px; background: #111827d9; font-size: .8rem; pointer-events: auto; }
+#deploy-countdown { position: absolute; top: 6px; left: 50%; transform: translateX(-50%); padding: 8px 18px; border: 1px solid #ffd24b; border-radius: 12px; background: #111827e8; color: #ffd24b; font-weight: 700; font-size: 1rem; letter-spacing: .02em; pointer-events: none; z-index: 5; box-shadow: 0 4px 18px #0007; }
+#deploy-countdown[hidden] { display: none !important; visibility: hidden; }
 #mode-panel[hidden] { display: none; }
 #mode-panel .active { background: #3d6bd6; border-color: #8cf5ff; font-weight: 700; }
 #round-clock { color: #ffd24b; font-weight: 700; }
