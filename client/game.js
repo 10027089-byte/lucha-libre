@@ -3231,8 +3231,11 @@ const trailer = createTrailer({
   parachute,
   rig: vision.rig.rig,
   onDone: () => {
+    document.body.classList.remove('cinematic-playing');
     vision.yaw = 0;
+    camera.rotation.set(0, 0, 0);
     window.focus();
+    sounds.resumeAudio();
     reclaimControl();
     Boxity.gameplayStart();
   },

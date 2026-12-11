@@ -27,6 +27,31 @@ function sdk() {
   return (typeof window !== 'undefined' && window.Legion && window.Legion.SDK) || null;
 }
 
+function sdkScriptExpected() {
+  try {
+    if (typeof document === 'undefined') return false;
+    if (document.querySelector('script[src*="bloxity"], script[src*="legion"]')) return true;
+    return Object.prototype.hasOwnProperty.call(window, 'Legion');
+  } catch {
+    return false;
+  }
+}
+
+function waitForSdk(timeoutMs = 4000) {
+  const existing = sdk();
+  if (existing || !sdkScriptExpected()) return Promise.resolve(existing);
+  return new Promise((resolve) => {
+    const startedAt = Date.now();
+    const timer = setInterval(() => {
+      const S = sdk();
+      if (S || Date.now() - startedAt >= timeoutMs) {
+        clearInterval(timer);
+        resolve(S);
+      }
+    }, 100);
+  });
+}
+
 function storageKey(key) {
   return KEY_PREFIX + key;
 }
@@ -87,7 +112,7 @@ function syncRoomPlayers(S) {
 }
 
 export async function init() {
-  const S = sdk();
+  const S = await waitForSdk();
   if (S) {
     if (!sdkInited) {
       try {

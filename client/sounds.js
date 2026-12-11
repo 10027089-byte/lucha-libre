@@ -43,6 +43,12 @@ function audio() {
   return ctx;
 }
 
+export function resumeAudio() {
+  try {
+    audio();
+  } catch {}
+}
+
 function noise(ctxRef) {
   if (!noiseBuffer) {
     noiseBuffer = ctxRef.createBuffer(1, ctxRef.sampleRate * 0.6, ctxRef.sampleRate);

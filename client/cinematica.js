@@ -507,32 +507,40 @@ export function createTrailer({ scene, camera, playerRoot, head, parachute, rig,
   }
 
   function restore() {
-    stopRotor();
-    stopWind();
-    clearFx();
-    playerRoot.remove(pistol, ak, grenadeProp, armL, armR);
-    parachute.visible = false;
-    if (head) head.visible = false;
-    if (rig) rig.visible = true;
-    if (cameraParent) {
-      cameraParent.add(camera);
-      camera.position.set(0, 1.62, 0);
-      camera.rotation.set(0, 0, 0);
-      camera.fov = cameraFov;
-      camera.updateProjectionMatrix();
+    try {
+      stopRotor();
+      stopWind();
+      clearFx();
+      playerRoot.remove(pistol, ak, grenadeProp, armL, armR);
+      parachute.visible = false;
+      if (head) head.visible = false;
+      if (rig) rig.visible = true;
+      if (cameraParent) {
+        cameraParent.add(camera);
+        camera.position.set(0, 1.62, 0);
+        camera.rotation.set(0, 0, 0);
+        camera.fov = cameraFov;
+        camera.updateProjectionMatrix();
+      }
+      playerRoot.position.set(0, 65, 8);
+      playerRoot.rotation.set(0, 0, 0);
+      if (root) {
+        root.hidden = true;
+        root.classList.remove('play', 'fade');
+      }
+      subtitle?.classList.remove('show');
+      final?.classList.remove('show');
+      document.removeEventListener('keydown', onKey);
+      skipButton?.removeEventListener('click', skip);
+    } finally {
+      try {
+        document.body.classList.remove('cinematic-playing');
+      } catch {}
+      active = false;
+      try {
+        onDone?.();
+      } catch {}
     }
-    playerRoot.position.set(0, 65, 8);
-    playerRoot.rotation.set(0, 0, 0);
-    if (root) {
-      root.hidden = true;
-      root.classList.remove('play', 'fade');
-    }
-    subtitle?.classList.remove('show');
-    final?.classList.remove('show');
-    document.removeEventListener('keydown', onKey);
-    skipButton?.removeEventListener('click', skip);
-    active = false;
-    onDone?.();
   }
 
   function onKey(event) {
@@ -565,6 +573,9 @@ export function createTrailer({ scene, camera, playerRoot, head, parachute, rig,
     last = null;
     cueIndex = 0;
     subtitlePhase = -1;
+    try {
+      document.body.classList.add('cinematic-playing');
+    } catch {}
     clearFx();
     cameraFov = camera.fov;
     cameraParent = camera.parent;
