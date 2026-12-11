@@ -3139,7 +3139,7 @@ document.addEventListener('keydown', (event) => {
   keys.add(event.code);
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code)) event.preventDefault();
   if (event.code === 'KeyE' && !event.repeat) interact();
-  if (event.code === 'KeyC' && !event.repeat) handleCrouchInput();
+  if (event.code === 'KeyC' && !event.repeat && !openShopKind && !podiumOpen) handleCrouchInput();
   if (event.code === 'KeyT' && !event.repeat && !openShopKind && vision.rig.weapon) vision.rig.play('inspect', performance.now());
   if (event.code === 'KeyG' && !event.repeat && !openShopKind) {
     vision.rig.play('celebrate', performance.now());
@@ -3147,8 +3147,8 @@ document.addEventListener('keydown', (event) => {
   }
   if (event.code === 'KeyR') reload();
   if (event.code === 'KeyQ' && !event.repeat && !openShopKind) setAction('attack', true);
-  if (event.code === 'KeyF' && !event.repeat) activateAbility();
-  if (event.code === 'KeyH' && !event.repeat) activateSpecialty();
+  if (event.code === 'KeyF' && !event.repeat && !openShopKind && !podiumOpen) activateAbility();
+  if (event.code === 'KeyH' && !event.repeat && !openShopKind && !podiumOpen) activateSpecialty();
   if (SPEC_KEYS[event.code]) {
     event.preventDefault();
     selectSpecialty(SPEC_KEYS[event.code]);
@@ -3273,6 +3273,9 @@ canvas.addEventListener('pointerup', (event) => {
 });
 
 ui.training.addEventListener('click', interact);
+ui.portal.addEventListener('click', () => {
+  if (zone === 'sky' && (fightOpen || practiceMode) && !dying) launchToTown();
+});
 ui.shopClose.addEventListener('click', closeShop);
 ui.shopLinkAmmo?.addEventListener('click', () => openShop('ammo'));
 ui.shopLinkAbilities?.addEventListener('click', () => openShop('abilities'));
@@ -3308,8 +3311,20 @@ Boxity.onPlayerLeave(() => {
   refreshHud();
 });
 
+document.addEventListener('pointerlockchange', () => {
+  if (!document.pointerLockElement) {
+    keys.clear();
+    attackHeld = false;
+    aimHeld = false;
+  }
+});
+
 Boxity.onMenu(({ open }) => {
   if (open) {
+    keys.clear();
+    touchKeys.clear();
+    attackHeld = false;
+    aimHeld = false;
     if (document.pointerLockElement) document.exitPointerLock();
     Boxity.gameplayStop();
   } else {
