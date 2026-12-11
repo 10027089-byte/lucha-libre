@@ -3258,38 +3258,46 @@ async function spawnRemoteAvatar(entry, index) {
   remoteAvatars.set(entry.id, shown);
 }
 
-Boxity.onPlayerJoin((remote) => {
-  const roster = Boxity.getRoomPlayers?.() ?? [];
-  const entry = roster.find((player) => player.id === remote?.id);
-  if (entry?.outfit) Boxity.dressOutfit(entry.outfit);
-  if (entry) spawnRemoteAvatar(entry, remoteAvatars.size + 1);
-  else {
-    for (const [index, listed] of roster.entries()) spawnRemoteAvatar(listed, index + 1);
-  }
-});
-Boxity.onPlayerLeave((remote) => {
-  const id = typeof remote === 'object' ? remote?.id : remote;
-  const shown = id ? remoteAvatars.get(id) : null;
-  if (shown) {
-    scene.remove(shown.root ?? shown.avatar?.root ?? shown);
-    remoteAvatars.delete(id);
-  }
-  remoteTargets.delete(id);
-});
+try {
+  Boxity.onPlayerJoin((remote) => {
+    const roster = Boxity.getRoomPlayers?.() ?? [];
+    const entry = roster.find((player) => player.id === remote?.id);
+    if (entry?.outfit) Boxity.dressOutfit(entry.outfit);
+    if (entry) spawnRemoteAvatar(entry, remoteAvatars.size + 1);
+    else {
+      for (const [index, listed] of roster.entries()) spawnRemoteAvatar(listed, index + 1);
+    }
+  });
+  Boxity.onPlayerLeave((remote) => {
+    const id = typeof remote === 'object' ? remote?.id : remote;
+    const shown = id ? remoteAvatars.get(id) : null;
+    if (shown) {
+      scene.remove(shown.root ?? shown.avatar?.root ?? shown);
+      remoteAvatars.delete(id);
+    }
+    remoteTargets.delete(id);
+  });
+} catch (err) {
+  console.warn('[Boxity] room listeners', err);
+}
 
 const remoteTargets = new Map();
-Boxity.onPlayerState?.((state) => {
-  const id = state?.id;
-  if (!id || id === playerData.id) return;
-  const position = state.position ?? {};
-  remoteTargets.set(id, {
-    x: Number(position.x) || 0,
-    y: Number(position.y) || 0,
-    z: Number(position.z) || 0,
-    yaw: Number(state.yaw) || 0,
-    crouch: Boolean(state.crouch),
+try {
+  Boxity.onPlayerState?.((state) => {
+    const id = state?.id;
+    if (!id || id === playerData.id) return;
+    const position = state.position ?? {};
+    remoteTargets.set(id, {
+      x: Number(position.x) || 0,
+      y: Number(position.y) || 0,
+      z: Number(position.z) || 0,
+      yaw: Number(state.yaw) || 0,
+      crouch: Boolean(state.crouch),
+    });
   });
-});
+} catch (err) {
+  console.warn('[Boxity] onPlayerState', err);
+}
 
 function updateRemotes(dt) {
   const blend = Math.min(1, dt * 8);
@@ -3323,7 +3331,11 @@ function applySettings(settings = {}) {
   }
   if (settings.sensitivity !== undefined) vision.sensitivity = Number(settings.sensitivity) || 1;
 }
-Boxity.onSettings(applySettings);
+try {
+  Boxity.onSettings(applySettings);
+} catch (err) {
+  console.warn('[Boxity] onSettings', err);
+}
 
 function reclaimControl() {
   window.focus();
@@ -3693,8 +3705,7 @@ function updateBots(dt, now) {
   }
 }
 
-function animate() {
-  requestAnimationFrame(animate);
+function frameUpdate() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const now = performance.now();
   if (dying) {
@@ -3925,5 +3936,21 @@ function animate() {
     lastStateSent = now;
   }
   renderer.render(scene, camera);
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  if (!Number.isFinite(camera.position.x + camera.position.y + camera.position.z)) {
+    camera.position.set(0, 1.62, 0);
+    camera.rotation.set(0, 0, 0, 'YXZ');
+  }
+  try {
+    frameUpdate();
+  } catch (err) {
+    console.warn('[LuchaLibre] frame error', err);
+    try {
+      renderer.render(scene, camera);
+    } catch {}
+  }
 }
 animate();

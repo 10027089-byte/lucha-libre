@@ -111,6 +111,16 @@ function syncRoomPlayers(S) {
   } catch {}
 }
 
+function dispatchJoin(remote) {
+  for (const listener of joinListeners) {
+    try {
+      listener(remote);
+    } catch (err) {
+      console.warn('[Boxity] onPlayerJoin listener', err);
+    }
+  }
+}
+
 export async function init() {
   const S = await waitForSdk();
   if (S) {
@@ -198,7 +208,7 @@ export async function init() {
       try {
         joinEvent((remote) => {
           if (upsertRoomPlayer(remote)) {
-            for (const listener of joinListeners) listener(remote);
+            dispatchJoin(remote);
           }
           syncRoomPlayers(S);
         });
@@ -223,7 +233,7 @@ export async function init() {
           for (const remote of list) {
             const isNew = !roomPlayers.has(remote?.id);
             if (upsertRoomPlayer(remote) && isNew && remote.id !== player.id) {
-              for (const listener of joinListeners) listener(remote);
+              dispatchJoin(remote);
             }
             seen.add(remote.id);
           }
@@ -240,10 +250,10 @@ export async function init() {
       await S.game?.loadingEnd?.();
       S.game?.gameplayStart?.();
     } catch {}
-    for (const listener of joinListeners) listener();
+    dispatchJoin();
     return player;
   }
-  for (const listener of joinListeners) listener();
+  dispatchJoin();
   return player;
 }
 
