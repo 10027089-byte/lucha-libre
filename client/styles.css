@@ -127,3 +127,30 @@ button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulat
   0%, 100% { filter: brightness(0.92); }
   50% { filter: brightness(1.22); }
 }
+/* Especialidades de combate (estilo Battlefield) */
+#specialty-bar { position: absolute; left: 50%; bottom: 158px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 5px; pointer-events: auto; z-index: 4; }
+#spec-hint { padding: 4px 10px; border-radius: 9px; background: #111827c9; border: 1px solid #ffffff35; font-size: .72rem; color: #ffd24b; font-weight: 600; text-shadow: 0 2px 6px #101827; }
+#spec-hint:empty { display: none; }
+.spec-row { display: flex; gap: 7px; }
+.spec-card { display: flex; flex-direction: column; align-items: center; gap: 1px; width: 88px; padding: 7px 4px; border: 2px solid #374151; border-radius: 12px; background: #111827d9; color: #e5e7eb; font-weight: 600; font-size: .74rem; transition: transform .12s, border-color .12s, box-shadow .12s; }
+.spec-card:hover { transform: translateY(-2px); border-color: #6b7280; }
+.spec-card.active { border-color: #fbbf24; box-shadow: 0 0 14px #fbbf2488; }
+.spec-icon { font-size: 1.05rem; }
+.spec-key { font-size: .6rem; color: #9ca3af; background: #374151; border-radius: 5px; padding: 0 5px; }
+.spec-card.active .spec-key { background: #fbbf24; color: #111827; }
+
+/* Minimapa circular */
+#minimap { position: absolute; top: 64px; right: 14px; width: 150px; height: 150px; border-radius: 50%; border: 2px solid #ffffff55; box-shadow: 0 4px 18px #0008; display: none; pointer-events: none; }
+body.in-combat #minimap { display: block; }
+
+/* Limpieza total del HUD durante el combate en el pueblo */
+body.in-combat #quick-bar,
+body.in-combat #specialty-bar,
+body.in-combat #training,
+body.in-combat #portal,
+body.in-combat #dev-simulate { display: none !important; }
+
+@media (pointer: coarse), (max-width: 720px) {
+  #specialty-bar { bottom: 196px; transform: translateX(-50%) scale(.82); }
+  #minimap { top: 100px; right: 8px; width: 112px; height: 112px; }
+}

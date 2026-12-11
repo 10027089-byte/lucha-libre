@@ -57,6 +57,15 @@
         <button id="mode-ffa" class="small-button">⚔️ Todos contra Todos</button>
         <button id="mode-teams" class="small-button">🔴🔵 Equipos</button>
       </div>
+      <div id="specialty-bar" aria-label="Especialidades de combate">
+        <div id="spec-hint"></div>
+        <div class="spec-row">
+          <button class="spec-card" data-spec="ammo"><span class="spec-icon">🎖️</span><span class="spec-name">Munición</span><span class="spec-key">F1</span></button>
+          <button class="spec-card" data-spec="medic"><span class="spec-icon">🏥</span><span class="spec-name">Curador</span><span class="spec-key">F2</span></button>
+          <button class="spec-card" data-spec="shield"><span class="spec-icon">🛡️</span><span class="spec-name">Apoyo</span><span class="spec-key">F3</span></button>
+          <button class="spec-card" data-spec="scout"><span class="spec-icon">📡</span><span class="spec-name">Explorador</span><span class="spec-key">F4</span></button>
+        </div>
+      </div>
       <div id="hotbar">
         <div class="hotbar-slot" data-slot="melee"><span class="slot-key">1</span><span class="slot-icon">👊</span><span class="slot-name">Lucha</span><span class="slot-count"></span></div>
         <div class="hotbar-slot" data-slot="gun1"><span class="slot-key">2</span><span class="slot-icon">🔫</span><span class="slot-name">Pistolas</span><span class="slot-count"></span></div>
@@ -72,6 +81,7 @@
         <div id="move-pad"><div id="joy-knob"></div></div>
         <div id="fight-pad"><button data-action="slot">🔁</button><button data-action="ability">⚡</button><button data-supply="medkit">🩹</button><button data-supply="bomb">🧨</button><button data-action="parachute">🪂</button><button data-action="aim">🎯</button><button data-action="reload">🔄</button><button data-action="attack">👊</button><button data-action="interact">✋</button><button data-action="jump">⬆</button><button data-action="slide">🛝</button><button data-action="dash">💨</button></div>
       </div>
+      <canvas id="minimap" width="150" height="150" aria-label="Minimapa"></canvas>
       <div id="damage-vignette"></div>
       <div id="damage-indicator"></div>
       <div id="crosshair"><span></span><span></span><span></span><span></span></div>

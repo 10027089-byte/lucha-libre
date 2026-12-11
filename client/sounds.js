@@ -350,3 +350,12 @@ export function playHeartbeat() {
   tone({ type: 'sine', freq: 60, freqEnd: 36, duration: 0.16, volume: 0.38, delay: 0.85 });
   tone({ type: 'sine', freq: 52, freqEnd: 32, duration: 0.2, volume: 0.3, delay: 1.12 });
 }
+export function playDeploy() {
+  tone({ type: 'sine', freq: 175, freqEnd: 65, duration: 0.3, volume: 0.32 });
+  burst({ duration: 0.07, volume: 0.16, freq: 950, freqEnd: 280 });
+}
+
+export function playSpot() {
+  tone({ type: 'sine', freq: 1250, freqEnd: 1750, duration: 0.09, volume: 0.15 });
+  tone({ type: 'sine', freq: 1750, freqEnd: 1250, duration: 0.09, volume: 0.11, delay: 0.1 });
+}

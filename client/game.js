@@ -819,6 +819,7 @@ const profile = {
   shield: Math.max(0, Number(saved.shield ?? 0)) || 0,
   abilities: saved.abilities && typeof saved.abilities === 'object' ? { ...saved.abilities } : {},
   equippedAbility: ABILITY_BY_ID[saved.equippedAbility] ? saved.equippedAbility : null,
+  specialty: ['ammo', 'medic', 'shield', 'scout'].includes(saved.specialty) ? saved.specialty : 'scout',
   pistolId: WEAPON_BY_ID[saved.pistolId]?.category === 'pistols' && savedOwnedWeapons.includes(saved.pistolId) ? saved.pistolId : 'pistol',
   rifleId: WEAPON_BY_ID[saved.rifleId]?.category === 'rifles' && savedOwnedWeapons.includes(saved.rifleId) ? saved.rifleId : 'ak27',
   utilityId: HEAL_IDS.includes(saved.utilityId) ? saved.utilityId : 'medkit',
@@ -937,6 +938,8 @@ const ui = {
   podium: document.querySelector('#podium'),
   podiumList: document.querySelector('#podium-list'),
   podiumNext: document.querySelector('#podium-next'),
+  minimap: document.querySelector('#minimap'),
+  specHint: document.querySelector('#spec-hint'),
 };
 
 const SLOT_SHORT = {
@@ -995,6 +998,322 @@ function showToast(message) {
   toastTimer = setTimeout(() => ui.toast.classList.remove('visible'), 1800);
 }
 
+const SPECIALTIES = {
+  ammo: { icon: '🎖️', name: 'Munición', cooldown: 26000, hint: '[H] Caja de Munición · recarga a tu equipo (18s)' },
+  medic: { icon: '🏥', name: 'Curador', cooldown: 30000, hint: '[H] Botiquín de Área · +12 HP/s (15s)' },
+  shield: { icon: '🛡️', name: 'Apoyo', cooldown: 34000, hint: '[H] Escudo Portátil · cobertura sólida (22s)' },
+  scout: { icon: '📡', name: 'Explorador', cooldown: 0, hint: 'Pasiva · marca enemigos a la vista (+$25)' },
+};
+const SPEC_KEYS = { F1: 'ammo', F2: 'medic', F3: 'shield', F4: 'scout' };
+const specCards = Array.from(document.querySelectorAll('.spec-card'));
+let specCooldownAt = 0;
+let scoutCheckAt = 0;
+let minimapDrawAt = 0;
+const deployables = [];
+const specRaycaster = new THREE.Raycaster();
+
+function townAllies() {
+  if (profile.gameMode !== 'teams') return [];
+  return others.filter((bot) => bot.alive && bot.team === 'red');
+}
+
+function selectSpecialty(id) {
+  if (!SPECIALTIES[id] || profile.specialty === id) return;
+  profile.specialty = id;
+  persist();
+  sounds.playReloadClick('draw');
+  refreshHud();
+}
+
+function activateSpecialty() {
+  const now = performance.now();
+  if (dying || openShopKind || podiumOpen || trailer.active) return;
+  if (zone !== 'town' || (!fightOpen && !practiceMode)) {
+    showToast('📡 Las especialidades se usan en combate (pueblo).');
+    return;
+  }
+  if (profile.specialty === 'scout') {
+    showToast('📡 El Explorador es pasivo: marca enemigos a la vista.');
+    return;
+  }
+  if (now < specCooldownAt) {
+    showToast(`⏳ Especialidad lista en ${Math.ceil((specCooldownAt - now) / 1000)}s`);
+    return;
+  }
+  specCooldownAt = now + SPECIALTIES[profile.specialty].cooldown;
+  const groundY = floorAt(localRoot.position.x, localRoot.position.z);
+  if (profile.specialty === 'ammo') deployAmmoCrate(now, groundY);
+  else if (profile.specialty === 'medic') deployMedicAura(now, groundY);
+  else deployShieldWall(now);
+  sounds.playDeploy();
+  refreshHud();
+}
+
+function deployAmmoCrate(now, groundY) {
+  const group = new THREE.Group();
+  const box = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.56, 0.62), new THREE.MeshStandardMaterial({ color: 0x3f6b35, roughness: 0.7, metalness: 0.15 }));
+  box.position.y = 0.29;
+  box.castShadow = true;
+  group.add(box);
+  const lid = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.09, 0.68), new THREE.MeshStandardMaterial({ color: 0x2c4f27, roughness: 0.6 }));
+  lid.position.y = 0.6;
+  group.add(lid);
+  const band = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.58, 0.16), new THREE.MeshStandardMaterial({ color: 0xd9b24a, metalness: 0.5, roughness: 0.4 }));
+  band.position.y = 0.29;
+  group.add(band);
+  group.position.set(localRoot.position.x, groundY, localRoot.position.z);
+  scene.add(group);
+  deployables.push({ kind: 'ammo', group, until: now + 18000, tickAt: now, paid: new Set() });
+  showToast('🎖️ Caja de Munición desplegada (18s)');
+}
+
+function deployMedicAura(now, groundY) {
+  const group = new THREE.Group();
+  const aura = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.1, 10, 42), new THREE.MeshStandardMaterial({ color: 0x35d07a, emissive: 0x1c7a47, emissiveIntensity: 0.7, transparent: true, opacity: 0.7 }));
+  aura.rotation.x = -Math.PI / 2;
+  aura.position.y = 0.12;
+  group.add(aura);
+  const kit = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.36, 0.42), new THREE.MeshStandardMaterial({ color: 0xe8eef2, roughness: 0.5 }));
+  kit.position.y = 0.18;
+  group.add(kit);
+  const cross = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.37, 0.44), new THREE.MeshStandardMaterial({ color: 0x2ea45c, roughness: 0.5 }));
+  cross.position.y = 0.18;
+  group.add(cross);
+  group.position.set(localRoot.position.x, groundY, localRoot.position.z);
+  scene.add(group);
+  deployables.push({ kind: 'medic', group, aura, until: now + 15000, tickAt: now, paid: new Set() });
+  showToast('🏥 Botiquín de Área desplegado (15s)');
+}
+
+function deployShieldWall(now) {
+  const group = new THREE.Group();
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(2.7, 1.35, 0.18), new THREE.MeshStandardMaterial({ color: 0x4a5a70, roughness: 0.55, metalness: 0.6 }));
+  plate.position.y = 0.68;
+  plate.castShadow = true;
+  group.add(plate);
+  const frameTop = new THREE.Mesh(new THREE.BoxGeometry(2.82, 0.12, 0.28), new THREE.MeshStandardMaterial({ color: 0x2e3a4a, metalness: 0.7, roughness: 0.35 }));
+  frameTop.position.y = 1.32;
+  group.add(frameTop);
+  const frameBottom = frameTop.clone();
+  frameBottom.position.y = 0.06;
+  group.add(frameBottom);
+  for (const side of [-1.28, 1.28]) {
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 0.7), new THREE.MeshStandardMaterial({ color: 0x27303d, metalness: 0.6, roughness: 0.5 }));
+    foot.position.set(side, 0.06, 0.12);
+    group.add(foot);
+  }
+  const yaw = vision.yaw;
+  const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+  const pos = localRoot.position.clone().addScaledVector(forward, 1.9);
+  const groundY = floorAt(pos.x, pos.z);
+  group.position.set(pos.x, groundY, pos.z);
+  group.rotation.y = yaw;
+  scene.add(group);
+  const hx = Math.abs(Math.cos(yaw)) * 1.42 + Math.abs(Math.sin(yaw)) * 0.2;
+  const hz = Math.abs(Math.sin(yaw)) * 1.42 + Math.abs(Math.cos(yaw)) * 0.2;
+  const collider = { minX: pos.x - hx, maxX: pos.x + hx, minZ: pos.z - hz, maxZ: pos.z + hz, bottom: groundY, top: groundY + 1.35 };
+  boxColliders.push(collider);
+  deployables.push({ kind: 'shield', group, until: now + 22000, collider });
+  showToast('🛡️ Escudo Portátil desplegado (22s)');
+}
+
+function updateDeployables(dt, now) {
+  for (let index = deployables.length - 1; index >= 0; index -= 1) {
+    const entry = deployables[index];
+    if (now >= entry.until) {
+      if (entry.kind === 'shield') {
+        const colliderIndex = boxColliders.indexOf(entry.collider);
+        if (colliderIndex >= 0) boxColliders.splice(colliderIndex, 1);
+      }
+      scene.remove(entry.group);
+      deployables.splice(index, 1);
+      continue;
+    }
+    if (entry.kind === 'medic' && entry.aura) entry.aura.rotation.z += dt * 1.2;
+    if (now < entry.tickAt) continue;
+    entry.tickAt = now + 1000;
+    const units = [{ isPlayer: true, pos: localRoot.position }, ...townAllies().map((bot) => ({ isPlayer: false, pos: bot.root.position, bot }))];
+    for (const unit of units) {
+      const dist = Math.hypot(unit.pos.x - entry.group.position.x, unit.pos.z - entry.group.position.z);
+      if (dist > (entry.kind === 'medic' ? 3.4 : 4.4)) continue;
+      if (entry.kind === 'ammo') {
+        if (unit.isPlayer) {
+          if (entry.paid.has('player')) continue;
+          entry.paid.add('player');
+          for (const gunId of Object.keys(GUN_DEFAULTS)) {
+            const ammo = profile.ammo[gunId];
+            ammo.mag = Math.max(ammo.mag, GUN_DEFAULTS[gunId].mag);
+            ammo.reserve += GUN_DEFAULTS[gunId].mag;
+          }
+          showToast('🎖️ Cargadores y reserva rellenados');
+        } else {
+          unit.bot.magLeft = WEAPON_BY_ID[unit.bot.weaponId]?.mag ?? unit.bot.magLeft;
+          if (!entry.paid.has(unit.bot.id)) {
+            entry.paid.add(unit.bot.id);
+            profile.money += 40;
+            showToast('🎖️ Aliado abastecido +$40');
+            refreshHud();
+          }
+        }
+      } else if (entry.kind === 'medic') {
+        if (unit.isPlayer) {
+          if (profile.health < profile.maxHealth) profile.health = Math.min(profile.maxHealth, profile.health + 12);
+        } else {
+          unit.bot.health = Math.min(unit.bot.maxHealth ?? 100, unit.bot.health + 12);
+          if (!entry.paid.has(unit.bot.id)) {
+            entry.paid.add(unit.bot.id);
+            profile.money += 40;
+            showToast('🏥 Aliado curado +$40');
+            refreshHud();
+          }
+        }
+      }
+    }
+  }
+}
+
+function botSpotMarker(bot) {
+  if (bot.markMesh) return bot.markMesh;
+  const mesh = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.28),
+    new THREE.MeshBasicMaterial({ color: 0xff2f3f, transparent: true, opacity: 0.92, depthTest: false }),
+  );
+  mesh.renderOrder = 999;
+  mesh.position.y = 2.85;
+  bot.root.add(mesh);
+  bot.markMesh = mesh;
+  return mesh;
+}
+
+function updateScout(now) {
+  if (profile.specialty !== 'scout' || zone !== 'town' || (!fightOpen && !practiceMode) || dying) return;
+  if (now < scoutCheckAt) return;
+  scoutCheckAt = now + 600;
+  const origin = new THREE.Vector3(localRoot.position.x, localRoot.position.y + 1.6, localRoot.position.z);
+  const forward = new THREE.Vector3(-Math.sin(vision.yaw), 0, -Math.cos(vision.yaw));
+  for (const bot of others) {
+    if (!bot.alive || bot.isPlayer) continue;
+    if (profile.gameMode === 'teams' && bot.team === 'red') continue;
+    if ((bot.markedUntil ?? 0) > now) continue;
+    const dx = bot.root.position.x - origin.x;
+    const dz = bot.root.position.z - origin.z;
+    const flat = Math.hypot(dx, dz);
+    if (flat > 65 || flat < 2) continue;
+    if (forward.dot(new THREE.Vector3(dx / flat, 0, dz / flat)) < 0.42) continue;
+    const dir = new THREE.Vector3(dx, bot.root.position.y + 1.4 - origin.y, dz).normalize();
+    specRaycaster.set(origin, dir);
+    specRaycaster.far = Math.max(1, flat - 0.6);
+    if (specRaycaster.intersectObject(townGroup, true).length) continue;
+    bot.markedUntil = now + 6000;
+    botSpotMarker(bot).visible = true;
+    profile.money += 25;
+    sounds.playSpot();
+    showToast('📡 Enemigo marcado +$25');
+    refreshHud();
+  }
+}
+
+function updateMarkers(now) {
+  for (const bot of others) {
+    if (!bot.markMesh) continue;
+    const active = bot.alive && (bot.markedUntil ?? 0) > now;
+    bot.markMesh.visible = active;
+    if (active) {
+      bot.markMesh.rotation.y += 0.035;
+      bot.markMesh.position.y = 2.85 + Math.sin(now / 220) * 0.07;
+    }
+  }
+}
+
+function updateMinimap(now) {
+  const ctx = ui.minimap?.getContext('2d');
+  if (!ctx || zone !== 'town') return;
+  if (now - minimapDrawAt < 120) return;
+  minimapDrawAt = now;
+  const size = 150;
+  const c = size / 2;
+  const k = (c - 8) / 55;
+  ctx.clearRect(0, 0, size, size);
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(c, c, c - 2, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.fillStyle = 'rgba(13, 21, 38, 0.82)';
+  ctx.fillRect(0, 0, size, size);
+  const px = localRoot.position.x;
+  const pz = localRoot.position.z;
+  const yaw = vision.yaw;
+  const cosY = Math.cos(yaw);
+  const sinY = Math.sin(yaw);
+  const toMap = (wx, wz) => {
+    const dx = wx - px;
+    const dz = wz - pz;
+    return [c + (dx * cosY - dz * sinY) * k, c + (dx * sinY + dz * cosY) * k];
+  };
+  const [ringX, ringY] = toMap(0, -25);
+  ctx.fillStyle = '#fbbf24';
+  ctx.fillRect(ringX - 4, ringY - 4, 8, 8);
+  ctx.strokeStyle = '#fbbf2466';
+  ctx.strokeRect(ringX - 6, ringY - 6, 12, 12);
+  for (const bot of others) {
+    if (!bot.alive || bot.isPlayer) continue;
+    const [sx, sy] = toMap(bot.root.position.x, bot.root.position.z);
+    if (Math.hypot(sx - c, sy - c) > c - 5) continue;
+    if (profile.gameMode === 'teams' && bot.team === 'red') {
+      ctx.fillStyle = '#4ade80';
+      ctx.beginPath();
+      ctx.arc(sx, sy, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      continue;
+    }
+    const marked = (bot.markedUntil ?? 0) > now;
+    const firing = (bot.lastShotAt ?? 0) > now - 1200;
+    if (!marked && !firing) continue;
+    ctx.fillStyle = marked ? '#ff2f3f' : '#fb923c';
+    ctx.beginPath();
+    ctx.arc(sx, sy, marked ? 3.8 : 3, 0, Math.PI * 2);
+    ctx.fill();
+    if (marked) {
+      ctx.strokeStyle = '#ff2f3f88';
+      ctx.beginPath();
+      ctx.arc(sx, sy, 6.2, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+  ctx.fillStyle = '#f5f7fa';
+  ctx.beginPath();
+  ctx.moveTo(c, c - 6);
+  ctx.lineTo(c - 4.2, c + 5);
+  ctx.lineTo(c + 4.2, c + 5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function clearSpecialtyDeployments() {
+  for (const entry of deployables) {
+    if (entry.kind === 'shield') {
+      const colliderIndex = boxColliders.indexOf(entry.collider);
+      if (colliderIndex >= 0) boxColliders.splice(colliderIndex, 1);
+    }
+    scene.remove(entry.group);
+  }
+  deployables.length = 0;
+  specCooldownAt = 0;
+  for (const bot of others) {
+    bot.markedUntil = 0;
+    if (bot.markMesh) bot.markMesh.visible = false;
+  }
+}
+
+for (const card of specCards) {
+  card.addEventListener('click', () => selectSpecialty(card.dataset.spec));
+  card.addEventListener('touchstart', (event) => {
+    event.preventDefault();
+    selectSpecialty(card.dataset.spec);
+  }, { passive: false });
+}
+
 function effectiveDamage() {
   const weapon = WEAPON_BY_ID[profile.weaponId];
   const item = ITEMS.find((entry) => entry.id === profile.itemId) ?? ITEMS[0];
@@ -1018,6 +1337,7 @@ function setGameMode(mode) {
 function startRound() {
   roundActive = true;
   podiumOpen = false;
+  clearSpecialtyDeployments();
   if (ui.podium) ui.podium.hidden = true;
   roundEndsAt = performance.now() + ROUND_DURATION;
   roundKills = new Map([['player', 0]]);
@@ -1499,6 +1819,9 @@ function refreshHud() {
   else weaponText = 'Puños · guardia de lucha';
   ui.weapon.textContent = weaponText;
   ui.training.hidden = zone !== 'sky';
+  document.body.classList.toggle('in-combat', zone === 'town');
+  for (const card of specCards) card.classList.toggle('active', card.dataset.spec === profile.specialty);
+  if (ui.specHint) ui.specHint.textContent = zone === 'sky' ? `${SPECIALTIES[profile.specialty].icon} ${SPECIALTIES[profile.specialty].hint}` : '';
   if (ui.modePanel) ui.modePanel.hidden = zone !== 'sky' || fightOpen;
   ui.portal.hidden = true;
   ui.rebirth.disabled = profile.money < 1500;
@@ -2569,6 +2892,11 @@ document.addEventListener('keydown', (event) => {
   if (event.code === 'KeyR') reload();
   if (event.code === 'KeyQ' && !event.repeat && !openShopKind) setAction('attack', true);
   if (event.code === 'KeyF' && !event.repeat) activateAbility();
+  if (event.code === 'KeyH' && !event.repeat) activateSpecialty();
+  if (SPEC_KEYS[event.code]) {
+    event.preventDefault();
+    selectSpecialty(SPEC_KEYS[event.code]);
+  }
   if (event.code === 'Escape') {
     if (openShopKind) closeShop();
     else if (Boxity.reportEscape() && Boxity.showMenu()) {
@@ -2931,6 +3259,7 @@ function botCombat(bot, target, distance, now, dt) {
       bot.burstLeft -= 1;
       bot.magLeft -= 1;
       bot.nextShot = now + Math.max(160, def?.fireRate ?? 400);
+      bot.lastShotAt = now;
       spawnTracer(
         bot.root.position.clone().setY(bot.root.position.y + 1.3),
         new THREE.Vector3(target.x, (target.y ?? 0) + 1.2, target.z),
@@ -3309,6 +3638,10 @@ function animate() {
   updateFireZones(dt, now);
   updateRound(now);
   updateAbility(now);
+  updateDeployables(dt, now);
+  updateScout(now);
+  updateMarkers(now);
+  updateMinimap(now);
   refreshAbilityHud(now);
   jumpRing.scale.setScalar(1 + Math.sin(now / 300) * 0.04);
   if (abilityRing.visible) abilityRing.rotation.z += dt * 1.5;
