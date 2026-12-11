@@ -18,7 +18,7 @@ const GRAVITY = 22;
 const PARACHUTE_FALL = 4.5;
 
 const ui = {};
-for (const id of ['hud', 'room-count', 'room-status', 'health', 'damage', 'money', 'kills', 'medkits', 'bombs', 'ability', 'ammo', 'mute', 'zone', 'weapon-label', 'round-clock', 'team-score', 'shop-modal', 'shop-title', 'shop-tabs', 'shop-items', 'shop-close', 'quick-bar', 'mode-panel', 'mode-ffa', 'mode-teams', 'simulate-six', 'deploy-countdown', 'specialty-bar', 'spec-hint', 'hotbar', 'touch-controls', 'move-pad', 'joy-knob', 'minimap', 'damage-vignette', 'damage-indicator', 'crosshair', 'toast', 'podium', 'podium-list', 'podium-next']) {
+for (const id of ['hud', 'room-count', 'room-status', 'health', 'damage', 'money', 'kills', 'medkits', 'bombs', 'ability', 'ammo', 'mute', 'zone', 'weapon-label', 'round-clock', 'team-score', 'shop-modal', 'shop-title', 'shop-tabs', 'shop-items', 'shop-close', 'quick-bar', 'mode-panel', 'mode-ffa', 'mode-teams', 'simulate-six', 'deploy-countdown', 'hotbar', 'touch-controls', 'move-pad', 'joy-knob', 'minimap', 'damage-vignette', 'damage-indicator', 'crosshair', 'toast', 'podium', 'podium-list', 'podium-next']) {
   const el = document.getElementById(id);
   ui[id] = el;
   ui[id.replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = el;
@@ -338,7 +338,6 @@ const player = {
   reloadUntil: 0,
   meleeUntil: 0,
   useUntil: 0,
-  spotCheckAt: 0,
 };
 const mov = createMovimientos();
 const keys = new Set();
@@ -487,7 +486,7 @@ function spawnParticles(pos, color, count = 12, speed = 5, size = 0.08, life = 0
   while (parts.length > 220) scene.remove(parts.shift());
 }
 
-function makeBlockyAvatar(colors = {}) {
+function makeBlockyAvatar(colors = {}, props = {}) {
   const root = new THREE.Group();
   const skin = new THREE.MeshStandardMaterial({ color: colors.skinColor ?? 0xe7b899, roughness: 0.6 });
   const shirt = new THREE.MeshStandardMaterial({ color: colors.shirtColor ?? 0x315d9c, roughness: 0.7 });
@@ -499,9 +498,12 @@ function makeBlockyAvatar(colors = {}) {
   head.name = 'head';
   head.position.y = 1.72;
   root.add(head);
+  const shoulderScale = Number(props.shoulderWidth) > 0 ? Number(props.shoulderWidth) / 0.5 : 1;
+  const armLenScale = Number(props.armLength) > 0 ? Number(props.armLength) / 0.7 : 1;
   for (const side of [-1, 1]) {
     const arm = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.7, 0.2), shirt);
-    arm.position.set(side * 0.47, 1.14, 0);
+    arm.scale.y = armLenScale;
+    arm.position.set(side * 0.47 * shoulderScale, 1.49 - 0.35 * armLenScale, 0);
     root.add(arm);
     const leg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.75, 0.24), pants);
     leg.position.set(side * 0.18, 0.37, 0);
@@ -509,6 +511,19 @@ function makeBlockyAvatar(colors = {}) {
   }
   root.traverse((o) => { o.frustumCulled = false; });
   return root;
+}
+
+function applyProportionsHeight(model, props = {}) {
+  const target = Number(props?.height) > 0 ? Number(props.height) : 1.8;
+  try {
+    const box = new THREE.Box3().setFromObject(model);
+    const h = Math.max(0.01, box.max.y - box.min.y);
+    model.scale.multiplyScalar(target / h);
+    const box2 = new THREE.Box3().setFromObject(model);
+    model.position.y -= box2.min.y;
+  } catch (err) {
+    console.warn('[avatar] proportions', err);
+  }
 }
 
 async function buildRemoteAvatar(entry) {
@@ -519,14 +534,10 @@ async function buildRemoteAvatar(entry) {
     console.warn('[Boxity] avatar', err);
   }
   if (!model || !model.isObject3D) {
-    model = makeBlockyAvatar(entry ?? {});
+    model = makeBlockyAvatar(entry ?? {}, entry?.proportions ?? {});
   } else {
     try {
-      const box = new THREE.Box3().setFromObject(model);
-      const h = Math.max(0.01, box.max.y - box.min.y);
-      model.scale.setScalar(1.8 / h);
-      const box2 = new THREE.Box3().setFromObject(model);
-      model.position.y -= box2.min.y;
+      applyProportionsHeight(model, entry?.proportions ?? {});
       model.traverse((o) => {
         if (o.name && /head|cara|face/i.test(o.name)) o.visible = false;
       });
@@ -991,34 +1002,6 @@ function useAbility() {
   if (id === 'quake') explode(playerRoot.position.clone(), 40, 8);
   if (id === 'leap') player.vel.y = 14;
   if (ui.ability) ui.ability.textContent = '⚡ [F] ' + spec.name;
-}
-
-let specialty = 'ammo';
-let specialtyReadyAt = 0;
-function useSpecialty() {
-  const now = performance.now();
-  if (now < specialtyReadyAt) return;
-  if (specialty === 'ammo') {
-    for (const gunId of Object.keys(profile.ammo)) {
-      const spec = WEAPON_BY_ID[gunId];
-      if (spec?.mag != null) profile.ammo[gunId].reserve = Math.max(120, profile.ammo[gunId].reserve + 90);
-    }
-    toast('🎖️ Caja de munición: +90 de reserva');
-    specialtyReadyAt = now + 18000;
-  } else if (specialty === 'medic') {
-    player.hp = Math.min(player.maxHp, player.hp + 40);
-    toast('🏥 Botiquín de área: +40 HP');
-    specialtyReadyAt = now + 15000;
-  } else if (specialty === 'shield') {
-    const dir = new THREE.Vector3(Math.sin(vision.vision.yaw), 0, Math.cos(vision.vision.yaw));
-    const pos = playerRoot.position.clone().addScaledVector(dir, -2);
-    const shield = solid(3.4, 2.2, 0.4, 0x4a6fa5, pos.x, playerRoot.position.y + 1.1, pos.z);
-    setTimeout(() => {
-      scene.remove(shield);
-    }, 22000);
-    toast('🛡️ Escudo portátil desplegado (22s)');
-    specialtyReadyAt = now + 26000;
-  }
 }
 
 const interactables = [
@@ -1592,30 +1575,6 @@ function frameUpdate(dt, now) {
   updateInteract();
   vision.update(dt, now);
 
-  if (specialty === 'scout' && now > player.spotCheckAt) {
-    player.spotCheckAt = now + 600;
-    const origin = camera.getWorldPosition(new THREE.Vector3());
-    const dir = camera.getWorldDirection(new THREE.Vector3());
-    for (const bot of bots) {
-      if (!bot.alive || !isEnemy(bot)) continue;
-      const toBot = new THREE.Vector3(bot.pos.x, 1.4, bot.pos.z).sub(origin);
-      if (toBot.length() > 70) continue;
-      if (dir.angleTo(toBot.normalize()) < 0.5) {
-        bot.markedUntil = now + 6000;
-      }
-    }
-  }
-  for (const bot of bots) {
-    const marked = now < bot.markedUntil;
-    if (marked && !bot.marker) {
-      const marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.28), new THREE.MeshBasicMaterial({ color: 0xe23b3b }));
-      marker.position.y = 2.4;
-      bot.mesh.add(marker);
-      bot.marker = marker;
-    }
-    if (bot.marker) bot.marker.visible = marked;
-  }
-
   hudTimer -= dt;
   if (hudTimer <= 0) {
     hudTimer = 0.15;
@@ -1638,6 +1597,7 @@ function frameUpdate(dt, now) {
         hp: Math.round(player.hp),
         team: player.team,
         weapon: equipped.id,
+        proportions: localAvatarSpec?.proportions ?? null,
       });
     } catch (err) {
       console.warn('[Boxity]', err);
@@ -1758,11 +1718,6 @@ window.addEventListener('keydown', (event) => {
     if (n >= 1 && n <= 5) cycleSlot(n - 1);
     return;
   }
-  if (code.startsWith('f') && /f[1-4]/.test(code)) {
-    const specIds = ['ammo', 'medic', 'shield', 'scout'];
-    selectSpecialty(specIds[Number(code.slice(1)) - 1]);
-    return;
-  }
   switch (code) {
     case 'keye':
       if (nearInteract) tryInteract();
@@ -1778,9 +1733,6 @@ window.addEventListener('keydown', (event) => {
       break;
     case 'keyf':
       useAbility();
-      break;
-    case 'keyh':
-      useSpecialty();
       break;
     case 'keyt':
       vision.rig.playInspect(1800);
@@ -1805,7 +1757,7 @@ window.addEventListener('keyup', (event) => {
 window.addEventListener('mousedown', (event) => {
   if (podiumOpen || shopOpenKind) return;
   if (event.target && event.target !== canvas && !canvas.contains(event.target)) {
-    const isUi = event.target.closest && event.target.closest('#hud, #shop-modal, #quick-bar, #hotbar, #mode-panel, #podium, #touch-controls, #specialty-bar');
+    const isUi = event.target.closest && event.target.closest('#hud, #shop-modal, #quick-bar, #hotbar, #mode-panel, #podium, #touch-controls');
     if (isUi) return;
   }
   window.focus();
@@ -1860,25 +1812,22 @@ if (ui.quickBar) {
   });
 }
 
-function selectSpecialty(specId) {
-  if (!['ammo', 'medic', 'shield', 'scout'].includes(specId)) return;
-  specialty = specId;
-  const hints = {
-    ammo: '🎖️ Munición: [H] Caja de munición (18s)',
-    medic: '🏥 Curador: [H] Botiquín de área (15s)',
-    shield: '🛡️ Apoyo: [H] Escudo portátil (22s)',
-    scout: '📡 Explorador: avistamiento automático',
-  };
-  if (ui.specHint) ui.specHint.textContent = hints[specId];
-  document.querySelectorAll('.spec-card').forEach((card) => {
-    card.classList.toggle('active', card.dataset.spec === specId);
+// ---------- Mouse wheel slot cycling ----------
+window.addEventListener('wheel', (event) => {
+  if (!canControl()) return;
+  const available = [0, 1, 2, 3, 4].filter((i) => {
+    if (i === 0) return true;
+    if (i === 1) return (profile.owned.gun1?.length ?? 0) > 0;
+    if (i === 2) return (profile.owned.gun2?.length ?? 0) > 0;
+    if (i === 3) return profile.owned.explosive.some((id) => (profile.items[id] ?? 0) > 0);
+    return profile.owned.heal.some((id) => (profile.items[id] ?? 0) > 0);
   });
-  toast('Especialidad: ' + hints[specId].split(':')[0]);
-}
-
-document.querySelectorAll('.spec-card').forEach((card) => {
-  card.addEventListener('click', () => selectSpecialty(card.dataset.spec));
-});
+  if (available.length < 2) return;
+  const idx = available.indexOf(player.activeSlot);
+  const cur = idx >= 0 ? idx : 0;
+  const next = available[(cur + (event.deltaY > 0 ? 1 : available.length - 1)) % available.length];
+  if (next !== player.activeSlot) cycleSlot(next);
+}, { passive: true });
 
 // ---------- Touch controls ----------
 const touchState = { moveId: null, lookId: null, lx: 0, ly: 0 };
@@ -1988,6 +1937,8 @@ if (fightPad) {
 }
 
 // ---------- Boot ----------
+let localAvatarSpec = null;
+
 function startEngine() {
   if (startEngine.done) return;
   startEngine.done = true;
@@ -1995,6 +1946,17 @@ function startEngine() {
     Boxity.init();
   } catch (err) {
     console.warn('[Boxity] init', err);
+  }
+  try {
+    Boxity.getAvatarSpec().then((spec) => {
+      if (!spec) return;
+      localAvatarSpec = spec;
+      const palette = { ...Boxity.getAppearance() };
+      if (spec.skinTextureUrl) palette.skinTexture = spec.skinTextureUrl;
+      vision.rig.setPalette(palette);
+    }).catch((err) => console.warn('[Boxity] avatar spec', err));
+  } catch (err) {
+    console.warn('[Boxity] avatar spec', err);
   }
   try {
     sounds.resumeAudio();

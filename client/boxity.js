@@ -654,5 +654,42 @@ if (typeof window !== 'undefined') {
     showMenu,
     getOutfit,
     getAppearance,
+    getAvatarSpec,
   };
+}
+
+export async function getAvatarSpec() {
+  let S = null;
+  try {
+    S = await waitForSdk(6000);
+  } catch {}
+  const avatarApi = S?.avatar ?? null;
+  let equipped = null;
+  try {
+    const eq = avatarApi && typeof avatarApi.getEquipped === 'function' ? await avatarApi.getEquipped() : null;
+    if (eq && typeof eq === 'object') equipped = eq;
+  } catch {}
+  if (!equipped && player.outfit) equipped = { outfitKey: player.outfit };
+  let proportions = null;
+  try {
+    const p = avatarApi && typeof avatarApi.getProportions === 'function' ? await avatarApi.getProportions() : null;
+    if (p && typeof p === 'object') {
+      proportions = {
+        height: Number(p.height) > 0 ? Number(p.height) : 1.8,
+        shoulderWidth: Number(p.shoulderWidth) > 0 ? Number(p.shoulderWidth) : 0.5,
+        armLength: Number(p.armLength) > 0 ? Number(p.armLength) : 0.75,
+      };
+    }
+  } catch {}
+  if (!proportions) {
+    const armScale = Number(player.armScale) > 0 ? Number(player.armScale) : 1;
+    proportions = { height: 1.8, shoulderWidth: 0.5 * armScale, armLength: 0.75 * armScale };
+  }
+  let skinTextureUrl = null;
+  try {
+    if (equipped && avatarApi && typeof avatarApi.getSkinTextureUrlFor === 'function') {
+      skinTextureUrl = (await avatarApi.getSkinTextureUrlFor(equipped)) ?? null;
+    }
+  } catch {}
+  return { equipped, proportions, skinTextureUrl, colors: getAppearance() };
 }

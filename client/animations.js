@@ -366,6 +366,19 @@ export function createFirstPersonRig(camera, palette = null, hooks = {}) {
         rightLimb.material.color.set(p.shirtColor);
         leftLimb.material.color.set(p.shirtColor);
       }
+      if (p.skinTexture) {
+        try {
+          const tex = new THREE.TextureLoader().load(p.skinTexture);
+          tex.colorSpace = THREE.SRGBColorSpace;
+          for (const hand of [rightHand, leftHand]) {
+            hand.userData.skin.map = tex;
+            hand.userData.skin.color.set(0xffffff);
+            hand.userData.skin.needsUpdate = true;
+          }
+        } catch (err) {
+          console.warn('[rig] skin texture', err);
+        }
+      }
     },
     setState(patch = {}) {
       Object.assign(state, {
