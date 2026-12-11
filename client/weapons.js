@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 
 export const WEAPONS = [
+  { id: 'knife', name: 'Cuchillo Táctico', slot: 'melee', price: 0, dmg: 30, rpm: 190, range: 2.2, twoHanded: false },
   { id: 'fists', name: 'Puños / Muñequeras', slot: 'melee', price: 0, dmg: 12, rpm: 150, range: 2.6, twoHanded: true },
   { id: 'bat', name: 'Bate de Béisbol', slot: 'melee', price: 140, dmg: 26, rpm: 90, range: 3.2, twoHanded: true },
   { id: 'pipe', name: 'Tubería de Acero', slot: 'melee', price: 260, dmg: 22, rpm: 110, range: 3, twoHanded: false },
@@ -321,7 +322,25 @@ function buildHammer() {
   return g;
 }
 
+function buildKnife() {
+  const g = new THREE.Group();
+  g.add(cyl(0.022, 0.026, 0.16, DARK(), 0, -0.1, 0, 10));
+  for (let i = 0; i < 3; i++) g.add(cyl(0.024, 0.024, 0.008, GOLD(), 0, -0.04 - i * 0.045, 0, 10));
+  g.add(box(0.085, 0.022, 0.05, STEEL(), 0, 0.02, 0));
+  const blade = box(0.016, 0.3, 0.045, STEEL(), 0, 0.18, 0);
+  g.add(blade);
+  const edge = box(0.01, 0.28, 0.012, GOLD(), 0, 0.17, -0.026);
+  g.add(edge);
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.023, 0.08, 4), STEEL());
+  tip.position.set(0, 0.37, 0);
+  g.add(tip);
+  g.add(box(0.004, 0.26, 0.008, REDGLOW(), 0, 0.18, 0.026));
+  addGrips(g, new THREE.Vector3(0, -0.1, 0), null);
+  return g;
+}
+
 const BUILDERS = {
+  knife: buildKnife,
   pistol: buildPistol,
   revolver: buildRevolver,
   duals: buildDuals,

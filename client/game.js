@@ -197,89 +197,264 @@ function buildLobby() {
   addColliderBox(new THREE.Vector3(-38.7, LOBBY_Y, -5.2), new THREE.Vector3(-37.3, LOBBY_Y + 6.5, -3.8));
 }
 
+const doorObjs = [];
+
+function makeDoor(x, z, rotY, color = 0x513a26) {
+  const pivot = new THREE.Group();
+  pivot.position.set(x, 0, z);
+  pivot.rotation.y = rotY;
+  const panel = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.2, 0.12), new THREE.MeshStandardMaterial({ color, roughness: 0.8 }));
+  panel.position.set(0.65, 1.1, 0);
+  pivot.add(panel);
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 8), new THREE.MeshStandardMaterial({ color: 0xd8b04a, metalness: 0.7, roughness: 0.3 }));
+  knob.position.set(1.08, 1.1, 0.1);
+  pivot.add(knob);
+  scene.add(pivot);
+  pivot.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(pivot);
+  const col = { min: box.min.clone(), max: box.max.clone() };
+  colliders.push(col);
+  doorObjs.push({ pivot, baseRotY: rotY, open: false, target: null, col, closedMin: box.min.clone(), closedMax: box.max.clone() });
+}
+
+function toggleDoor() {
+  const p = playerRoot.position;
+  let best = null;
+  let bestD = 2.8;
+  for (const d of doorObjs) {
+    const dist = Math.hypot(p.x - d.pivot.position.x, p.z - d.pivot.position.z);
+    if (dist < bestD) { bestD = dist; best = d; }
+  }
+  if (!best) return;
+  best.open = !best.open;
+  best.target = best.open ? best.baseRotY + 1.9 : best.baseRotY;
+  const ci = colliders.indexOf(best.col);
+  if (best.open) {
+    if (ci >= 0) colliders.splice(ci, 1);
+  } else if (ci < 0) {
+    best.col.min.copy(best.closedMin);
+    best.col.max.copy(best.closedMax);
+    colliders.push(best.col);
+  }
+  try { sounds.playReloadClick('bolt'); } catch (err) { console.warn('[doors]', err); }
+}
+
+function updateDoors(dt) {
+  for (const d of doorObjs) {
+    if (d.target == null) continue;
+    const next = d.pivot.rotation.y + (d.target - d.pivot.rotation.y) * Math.min(1, dt * 6);
+    if (Math.abs(d.target - next) < 0.015) {
+      d.pivot.rotation.y = d.target;
+      d.target = null;
+    } else {
+      d.pivot.rotation.y = next;
+    }
+  }
+}
+
+function buildEnterableHouse(hx, hz, doorEast, color) {
+  const wx = doorEast ? hx + 6.85 : hx - 6.85;
+  const ox = doorEast ? hx - 6.85 : hx + 6.85;
+  solid(0.3, 3, 4.25, color, wx, 1.5, hz - 2.875);
+  solid(0.3, 3, 4.25, color, wx, 1.5, hz + 2.875);
+  solid(0.3, 0.8, 1.5, color, wx, 2.6, hz);
+  makeDoor(wx, hz - 0.75, -Math.PI / 2);
+  solid(0.3, 1.0, 10, color, ox, 0.5, hz);
+  solid(0.3, 0.8, 10, color, ox, 2.6, hz);
+  solid(0.3, 1.2, 4.1, color, ox, 1.6, hz - 2.95);
+  solid(0.3, 1.2, 4.1, color, ox, 1.6, hz + 2.95);
+  for (const s of [-1, 1]) {
+    solid(13.4, 1.0, 0.3, color, hx, 0.5, hz + s * 4.85);
+    solid(13.4, 0.8, 0.3, color, hx, 2.6, hz + s * 4.85);
+    solid(5.8, 1.2, 0.3, color, hx - 3.8, 1.6, hz + s * 4.85);
+    solid(5.8, 1.2, 0.3, color, hx + 3.8, 1.6, hz + s * 4.85);
+  }
+  for (let i = 0; i < 8; i++) {
+    const sh = 0.35 * (i + 1);
+    solid(0.6, sh, 1.3, 0x8f8578, hx + 6.0 - i * 0.6, sh / 2, hz - 4.0);
+  }
+  solid(8.2, 0.25, 10, 0x8a3b2e, hx - 2.9, 3.125, hz);
+  solid(2.3, 0.25, 10, 0x8a3b2e, hx + 5.85, 3.125, hz);
+  solid(3.5, 0.25, 0.3, 0x8a3b2e, hx + 2.95, 3.125, hz - 4.85);
+  solid(3.5, 0.25, 8.2, 0x8a3b2e, hx + 2.95, 3.125, hz + 0.9);
+  solid(0.25, 0.5, 10, 0x7a3327, hx - 6.875, 3.5, hz);
+  solid(0.25, 0.5, 10, 0x7a3327, hx + 6.875, 3.5, hz);
+  solid(14, 0.5, 0.25, 0x7a3327, hx, 3.5, hz - 4.875);
+  solid(14, 0.5, 0.25, 0x7a3327, hx, 3.5, hz + 4.875);
+}
+
+function sidewalkFrame(cx, cz, w, d) {
+  const mat = new THREE.MeshStandardMaterial({ color: 0x9aa0a6, roughness: 0.9 });
+  const strips = [
+    [w, 2, cx, cz - d / 2 + 1],
+    [w, 2, cx, cz + d / 2 - 1],
+    [2, d - 4, cx - w / 2 + 1, cz],
+    [2, d - 4, cx + w / 2 - 1, cz],
+  ];
+  for (const [sw, sd, sx, sz] of strips) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(sw, 0.14, sd), mat);
+    m.position.set(sx, 0.07, sz);
+    scene.add(m);
+    addColliderMesh(m);
+  }
+}
+
+function solidBuilding(bx, bz, w, h, d, color) {
+  solid(w, h, d, color, bx, h / 2, bz);
+  solid(w * 0.9, 0.5, d * 0.9, 0x5d564c, bx, h + 0.25, bz, { collide: false });
+  for (let f = 1; f * 2.2 < h - 1; f++) {
+    const winMat = new THREE.MeshStandardMaterial({ color: 0x1e2a36, roughness: 0.4, metalness: 0.3 });
+    const win = new THREE.Mesh(new THREE.BoxGeometry(w * 0.7, 1.1, 0.1), winMat);
+    win.position.set(bx, f * 2.2, bz + d / 2 + 0.06);
+    scene.add(win);
+    const win2 = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.1, d * 0.7), winMat);
+    win2.position.set(bx + w / 2 + 0.06, f * 2.2, bz);
+    scene.add(win2);
+  }
+}
+
 function buildTown() {
-  const ground = new THREE.Mesh(new THREE.BoxGeometry(180, 1, 180), new THREE.MeshStandardMaterial({ color: 0x6f7d54, roughness: 0.95 }));
+  const ground = new THREE.Mesh(new THREE.BoxGeometry(200, 1, 200), new THREE.MeshStandardMaterial({ color: 0x6f7d54, roughness: 0.95 }));
   ground.position.set(0, -0.5, 0);
   scene.add(ground);
-  addColliderBox(new THREE.Vector3(-90, -2, -90), new THREE.Vector3(90, 0, 90));
+  addColliderBox(new THREE.Vector3(-100, -2, -100), new THREE.Vector3(100, 0, 100));
 
-  for (const [x, z, w, d] of [[0, 0, 10, 60], [-50, -30, 60, 9], [50, 30, 60, 9], [-30, 45, 9, 50], [30, -45, 9, 50]]) {
-    const road = new THREE.Mesh(new THREE.BoxGeometry(w, 0.06, d), new THREE.MeshStandardMaterial({ color: 0x3b3f45, roughness: 0.9 }));
-    road.position.set(x, 0.03, z);
-    scene.add(road);
-    const stripeMat = new THREE.MeshStandardMaterial({ color: 0xe8d34f, roughness: 0.8 });
-    const along = w > d;
-    const count = Math.floor((along ? w : d) / 6);
-    for (let i = 0; i < count; i++) {
-      const dash = new THREE.Mesh(new THREE.BoxGeometry(along ? 2.4 : 0.3, 0.07, along ? 0.3 : 2.4), stripeMat);
-      dash.position.set(along ? x - w / 2 + 3 + i * 6 : x, 0.035, along ? z : z - d / 2 + 3 + i * 6);
-      scene.add(dash);
+  const asphaltMat = new THREE.MeshStandardMaterial({ color: 0x3b3f45, roughness: 0.9 });
+  const stripeMat = new THREE.MeshStandardMaterial({ color: 0xe8d34f, roughness: 0.8 });
+  const crossMat = new THREE.MeshStandardMaterial({ color: 0xdfe3e8, roughness: 0.85 });
+  for (const c of [-75, -25, 25, 75]) {
+    const v = new THREE.Mesh(new THREE.BoxGeometry(12, 0.06, 200), asphaltMat);
+    v.position.set(c, 0.03, 0);
+    scene.add(v);
+    const h = new THREE.Mesh(new THREE.BoxGeometry(200, 0.06, 12), asphaltMat);
+    h.position.set(0, 0.035, c);
+    scene.add(h);
+    for (let t = -96; t <= 96; t += 8) {
+      if ([-75, -25, 25, 75].some((r) => Math.abs(t - r) < 8)) continue;
+      const dv = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.02, 2.4), stripeMat);
+      dv.position.set(c, 0.065, t);
+      scene.add(dv);
+      const dh = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.02, 0.3), stripeMat);
+      dh.position.set(t, 0.07, c);
+      scene.add(dh);
+    }
+  }
+  for (const [ix, iz] of [[25, 25], [-25, -25], [25, -75], [-25, 75]]) {
+    for (let k = -2; k <= 2; k++) {
+      const z1 = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.02, 10), crossMat);
+      z1.position.set(ix + k * 1.6, 0.075, iz + 8);
+      scene.add(z1);
+      const z2 = new THREE.Mesh(new THREE.BoxGeometry(10, 0.02, 0.8), crossMat);
+      z2.position.set(ix + 8, 0.075, iz + k * 1.6);
+      scene.add(z2);
     }
   }
 
-  const ringBase = new THREE.Mesh(new THREE.CylinderGeometry(9, 9.6, 1.1, 28), new THREE.MeshStandardMaterial({ color: 0x2e3338, roughness: 0.7 }));
-  ringBase.position.set(0, 0.55, 0);
-  scene.add(ringBase);
-  addColliderBox(new THREE.Vector3(-9, 0, -9), new THREE.Vector3(9, 1.1, 9));
-  const ringFloor = new THREE.Mesh(new THREE.BoxGeometry(16, 1.2, 8), new THREE.MeshStandardMaterial({ color: 0xcfd6df, roughness: 0.6 }));
-  ringFloor.position.set(0, 1.7, 0);
-  scene.add(ringFloor);
-  for (const [px, pz] of [[-6.5, 0], [6.5, 0]]) {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 4.4, 10), new THREE.MeshStandardMaterial({ color: 0x9aa2ad, metalness: 0.6, roughness: 0.4 }));
-    post.position.set(px, 2.8, pz);
+  sidewalkFrame(0, 0, 38, 38);
+  for (const [bx, bz] of [[50, 0], [-50, 0], [0, 50], [0, -50], [50, 50], [-50, 50], [50, -50], [-50, -50]]) {
+    sidewalkFrame(bx, bz, 38, 38);
+  }
+
+  const grass = new THREE.Mesh(new THREE.BoxGeometry(34, 0.12, 34), new THREE.MeshStandardMaterial({ color: 0x4e7a3a, roughness: 0.95 }));
+  grass.position.set(0, 0.06, 0);
+  scene.add(grass);
+  addColliderMesh(grass);
+
+  const fountainBase = new THREE.Mesh(new THREE.CylinderGeometry(4, 4.4, 0.7, 20), new THREE.MeshStandardMaterial({ color: 0x8d939b, roughness: 0.8 }));
+  fountainBase.position.set(0, 0.35, 0);
+  scene.add(fountainBase);
+  addColliderBox(new THREE.Vector3(-4, 0, -4), new THREE.Vector3(4, 0.7, 4));
+  const water = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.4, 0.1, 20), new THREE.MeshStandardMaterial({ color: 0x3f8fbf, roughness: 0.2, transparent: true, opacity: 0.75 }));
+  water.position.set(0, 0.72, 0);
+  scene.add(water);
+  const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.7, 2.6, 12), new THREE.MeshStandardMaterial({ color: 0xa9b0b8, roughness: 0.7 }));
+  pillar.position.set(0, 1.8, 0);
+  scene.add(pillar);
+  addColliderBox(new THREE.Vector3(-0.8, 0, -0.8), new THREE.Vector3(0.8, 3.2, 0.8));
+  const orb = new THREE.Mesh(new THREE.SphereGeometry(0.7, 12, 10), new THREE.MeshStandardMaterial({ color: 0xd8b04a, metalness: 0.6, roughness: 0.3 }));
+  orb.position.set(0, 3.5, 0);
+  scene.add(orb);
+
+  const treePos = [[-13, -13], [-6, -14], [6, -14], [13, -12], [-14, -4], [14, -4], [-14, 2], [13, 5], [6, 13], [-6, 13], [12, 12], [0, -9], [-9, -3], [8, -2]];
+  const trunkMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.35, 0.5, 3, 7), new THREE.MeshStandardMaterial({ color: 0x6b4a2b, roughness: 0.9 }), treePos.length);
+  const crownMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(2.4, 0), new THREE.MeshStandardMaterial({ color: 0x3f6f2f, roughness: 0.95 }), treePos.length);
+  const m4 = new THREE.Matrix4();
+  treePos.forEach(([tx, tz], i) => {
+    m4.makeTranslation(tx, 1.5, tz);
+    trunkMesh.setMatrixAt(i, m4);
+    m4.makeTranslation(tx, 4.1, tz);
+    crownMesh.setMatrixAt(i, m4);
+    addColliderBox(new THREE.Vector3(tx - 0.55, 0, tz - 0.55), new THREE.Vector3(tx + 0.55, 3, tz + 0.55));
+  });
+  scene.add(trunkMesh);
+  scene.add(crownMesh);
+
+  for (const [bx2, bz2] of [[12, 2], [-4, -12], [2, 12], [-14, -10]]) {
+    solid(1.8, 0.45, 0.6, 0x7a5230, bx2, 0.35, bz2);
+    solid(1.8, 0.5, 0.15, 0x7a5230, bx2, 0.75, bz2 - 0.25, { collide: false });
+  }
+
+  const rx = -8;
+  const rz = 8;
+  solid(12, 1.1, 7, 0x2e3338, rx, 0.55, rz);
+  const canvasFloor = new THREE.Mesh(new THREE.BoxGeometry(11.2, 0.12, 6.2), new THREE.MeshStandardMaterial({ color: 0xd8dde4, roughness: 0.7 }));
+  canvasFloor.position.set(rx, 1.16, rz);
+  scene.add(canvasFloor);
+  for (const [px, pz] of [[-5.5, -3], [5.5, -3], [-5.5, 3], [5.5, 3]]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 3.4, 10), new THREE.MeshStandardMaterial({ color: 0x9aa2ad, metalness: 0.6, roughness: 0.4 }));
+    post.position.set(rx + px, 2.8, rz + pz);
     scene.add(post);
   }
-  for (const side of [-1, 1]) {
-    const rope = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 13), new THREE.MeshStandardMaterial({ color: 0xd23b3b }));
-    rope.position.set(side * 6.5, 3.6, 0);
+  const ropeMat = new THREE.MeshStandardMaterial({ color: 0xd23b3b });
+  for (const [rpx, rpz, len, rot] of [[0, -3, 11, 0], [0, 3, 11, 0], [-5.5, 0, 6, Math.PI / 2]]) {
+    const rope = new THREE.Mesh(new THREE.BoxGeometry(len, 0.08, 0.08), ropeMat);
+    rope.position.set(rx + rpx, 3.9, rz + rpz);
+    rope.rotation.y = rot;
     scene.add(rope);
   }
+  solid(2.4, 0.36, 0.8, 0x9aa2ad, rx, 0.18, rz + 4.7);
+  solid(2.4, 0.72, 0.8, 0x9aa2ad, rx, 0.36, rz + 3.9);
 
-  const houseColors = [0xb08968, 0x8da9c4, 0xc4a48d, 0x9caf88, 0xd6c2a4, 0xa48ea4];
-  const spots = [[-52, -55], [-24, -52], [24, 52], [52, 55], [58, -20], [-58, 20]];
-  spots.forEach(([hx, hz], i) => {
-    const w = 10, d = 9, h = 6;
-    solid(w, h, d, houseColors[i % houseColors.length], hx, h / 2, hz);
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(w * 0.78, 3.4, 4), new THREE.MeshStandardMaterial({ color: 0x8a3b2e, roughness: 0.8 }));
-    roof.position.set(hx, h + 1.7, hz);
-    roof.rotation.y = Math.PI / 4;
-    scene.add(roof);
-    const door = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.6, 0.2), new THREE.MeshStandardMaterial({ color: 0x513a26 }));
-    door.position.set(hx, 1.3, hz + d / 2 + 0.05);
-    scene.add(door);
-    solid(2.4, 0.35, 1.2, 0x9aa2ad, hx, 0.17, hz + d / 2 + 1);
-    for (let s = 0; s < 3; s++) solid(2.2, 0.35, 1, 0x9aa2ad, hx, 0.6 + s * 0.55, hz - d / 2 - 0.6 - s * 0.9);
-  });
+  const hColors = [0xb08968, 0x8da9c4, 0xc4a48d, 0x9caf88];
+  buildEnterableHouse(50, 50, false, hColors[0]);
+  buildEnterableHouse(-50, 50, true, hColors[1]);
+  buildEnterableHouse(50, -50, false, hColors[2]);
+  buildEnterableHouse(-50, -50, true, hColors[3]);
 
-  const park = new THREE.Mesh(new THREE.CylinderGeometry(12, 12, 0.12, 24), new THREE.MeshStandardMaterial({ color: 0x4e7a3a, roughness: 0.95 }));
-  park.position.set(-45, 0.06, 40);
-  scene.add(park);
-  for (const [tx, tz] of [[-50, 35], [-40, 45], [-52, 46], [-36, 34]]) {
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.55, 3, 8), new THREE.MeshStandardMaterial({ color: 0x6b4a2b }));
-    trunk.position.set(tx, 1.5, tz);
-    scene.add(trunk);
-    const crown = new THREE.Mesh(new THREE.SphereGeometry(2.6, 10, 8), new THREE.MeshStandardMaterial({ color: 0x3f6f2f, roughness: 0.9 }));
-    crown.position.set(tx, 4.2, tz);
-    scene.add(crown);
-    addColliderBox(new THREE.Vector3(tx - 0.5, 0, tz - 0.5), new THREE.Vector3(tx + 0.5, 3, tz + 0.5));
-  }
+  const bColors = [0xb08968, 0x8da9c4, 0xc4a48d, 0x9caf88];
+  solidBuilding(52, -8, 16, 9, 12, bColors[0]);
+  solidBuilding(44, 12, 10, 6, 8, bColors[1]);
+  solidBuilding(-52, 8, 16, 9, 12, bColors[2]);
+  solidBuilding(-44, -12, 10, 6, 8, bColors[3]);
+  solidBuilding(-6, 52, 12, 9, 16, bColors[1]);
+  solidBuilding(12, 44, 8, 6, 10, bColors[0]);
+  solidBuilding(6, -52, 12, 9, 16, bColors[3]);
+  solidBuilding(-12, -44, 8, 6, 10, bColors[2]);
+  solidBuilding(90, 0, 16, 7, 30, 0xa48ea4);
+  solidBuilding(-90, 0, 16, 7, 30, 0x8da9c4);
+  solidBuilding(0, 90, 30, 7, 16, 0xb08968);
+  solidBuilding(0, -90, 30, 7, 16, 0x9caf88);
+  solidBuilding(90, 90, 14, 5, 14, 0xc4a48d);
+  solidBuilding(-90, 90, 14, 5, 14, 0x8da9c4);
+  solidBuilding(90, -90, 14, 5, 14, 0xb08968);
+  solidBuilding(-90, -90, 14, 5, 14, 0xa48ea4);
 
-  const wallSpots = [
-    [14, -14, 8, 0.6, 1.35], [-14, 14, 8, 0.6, 1.35], [14, 14, 0.6, 8, 1.35], [-14, -14, 0.6, 8, 1.35],
-    [34, -8, 7, 0.6, 2.4], [-34, 8, 7, 0.6, 2.4], [8, 34, 0.6, 7, 2.4], [-8, -34, 0.6, 7, 2.4],
-  ];
-  for (const [wx, wz, ww, wd, wh] of wallSpots) {
-    solid(ww, wh, wd, 0x7d746a, wx, wh / 2, wz);
-  }
   const carColors = [0xa63d3d, 0x3d6ba6, 0xc9c9c9, 0x3da66b];
-  [[20, 6, 0.4], [-20, -6, 1.2], [6, -24, 2.2], [-6, 24, 0.9]].forEach(([cx, cz, crot], i) => {
-    solid(4.2, 1.3, 2, carColors[i % 4], cx, 0.75, cz, { rotY: crot });
-    solid(2.2, 0.9, 1.8, 0x2c2f34, cx, 1.75, cz, { rotY: crot, collide: false });
+  [[25, 25, 0.4], [-25, 25, 1.2], [25, -25, 1.2], [-25, -25, 0.4], [75, 25, 1.2], [-75, -25, 0.4], [25, 75, 0.4], [-25, -75, 1.2]].forEach(([cx2, cz2, crot], i) => {
+    solid(4.2, 1.3, 2, carColors[i % 4], cx2, 0.75, cz2, { rotY: crot });
+    solid(2.2, 0.9, 1.8, 0x2c2f34, cx2, 1.75, cz2, { rotY: crot, collide: false });
   });
 
-  for (const [bx, bz, w, d] of [[-88, 0, 1.4, 180], [88, 0, 1.4, 180], [0, -88, 180, 1.4], [0, 88, 180, 1.4]]) {
-    solid(w, 5, d, 0x5d564c, bx, 2.5, bz);
-  }
+  const coverSpots = [
+    [31, -14, 6, 0.6, 1.35], [-31, 14, 6, 0.6, 1.35], [14, 31, 0.6, 6, 1.35], [-14, -31, 0.6, 6, 1.35],
+    [69, 69, 0.6, 6, 2.4], [-69, -69, 0.6, 6, 2.4], [81, -25, 6, 0.6, 2.4], [-81, 25, 6, 0.6, 2.4],
+  ];
+  for (const [wx2, wz2, ww, wd, wh] of coverSpots) solid(ww, wh, wd, 0x7d746a, wx2, wh / 2, wz2);
+
+  solid(2, 6, 204, 0x5d564c, -99, 3, 0);
+  solid(2, 6, 204, 0x5d564c, 99, 3, 0);
+  solid(204, 6, 2, 0x5d564c, 0, 3, -99);
+  solid(204, 6, 2, 0x5d564c, 0, 3, 99);
 }
 
 buildLobby();
@@ -292,9 +467,9 @@ const profile = {
   money: 0,
   kills: 0,
   rebirths: 0,
-  owned: { melee: ['fists'], gun1: ['pistol'], gun2: [], explosive: ['grenade'], heal: ['medkit'] },
+  owned: { melee: ['knife', 'fists'], gun1: ['pistol'], gun2: ['ak27'], explosive: ['grenade'], heal: ['medkit'] },
   ammo: {},
-  items: { grenade: 1, dynamite: 0, molotov: 0, c4: 0, bandage: 0, medkit: 1 },
+  items: { grenade: 3, dynamite: 0, molotov: 0, c4: 0, bandage: 0, medkit: 2 },
   abilities: {},
   abilityLevels: {},
 };
@@ -356,13 +531,10 @@ function ammoState(gunId) {
 }
 
 function currentWeaponId() {
-  if (player.activeSlot <= 2) {
-    const key = ['melee', 'gun1', 'gun2'][player.activeSlot];
-    const list = profile.owned[key];
-    return list[player.slotIdx[key] % Math.max(1, list.length)] ?? null;
-  }
-  const kind = player.activeSlot === 3 ? 'explosive' : 'heal';
-  return player.activeItem[kind];
+  const key = SLOT_MAP[player.activeSlot];
+  if (key === 'heal' || key === 'explosive') return player.activeItem[key];
+  const list = profile.owned[key];
+  return list[player.slotIdx[key] % Math.max(1, list.length)] ?? null;
 }
 
 let everLocked = false;
@@ -387,59 +559,59 @@ const vision = createVision({
   hooks: visionHooks,
 });
 
+const SLOT_MAP = ['gun2', 'gun1', 'melee', 'heal', 'explosive'];
+
 function equipCurrent() {
   const id = currentWeaponId();
   if (!id || equipped.id === id) return;
   equipped.id = id;
   if (equipped.model) playerRoot.remove(equipped.model);
-  if (player.activeSlot <= 2) {
-    const spec = WEAPON_BY_ID[id];
-    const model = buildWeaponModel(id);
-    equipped.model = model;
-    equipped.kind = 'gun';
-    equipped.spec = spec;
-    vision.rig.setWeapon(model, 'gun', { oneHanded: !spec.twoHanded });
-  } else {
+  const slotKey = SLOT_MAP[player.activeSlot];
+  if (slotKey === 'heal' || slotKey === 'explosive') {
     const spec = ITEM_BY_ID[id];
     const model = buildItemModel(id);
     equipped.model = model;
     equipped.kind = 'item';
     equipped.spec = spec;
     vision.rig.setWeapon(model, 'item', { oneHanded: true });
+  } else {
+    const spec = WEAPON_BY_ID[id];
+    const model = buildWeaponModel(id);
+    equipped.model = model;
+    equipped.kind = slotKey === 'melee' ? 'melee' : 'gun';
+    equipped.spec = spec;
+    vision.rig.setWeapon(model, slotKey === 'melee' ? 'melee' : 'gun', { oneHanded: !spec.twoHanded });
   }
   updateHotbar();
 }
 
 function cycleSlot(slotIndex) {
-  const slotKeys = ['melee', 'gun1', 'gun2'];
-  if (slotIndex <= 2) {
-    const key = slotKeys[slotIndex];
+  const key = SLOT_MAP[slotIndex];
+  if (!key) return;
+  if (key === 'heal' || key === 'explosive') {
+    const list = profile.owned[key].filter((id) => (profile.items[id] ?? 0) > 0);
+    if (!list.length) {
+      toast('🎒 Sin ' + (key === 'explosive' ? 'bombas' : 'curaciones'));
+      sounds.playError();
+      return;
+    }
+    if (player.activeSlot === slotIndex) {
+      const cur = list.indexOf(player.activeItem[key]);
+      player.activeItem[key] = list[(cur + 1) % list.length];
+    } else if (!list.includes(player.activeItem[key])) {
+      player.activeItem[key] = list[0];
+    }
+  } else {
     const list = profile.owned[key];
     if (!list.length) {
-      toast('🔒 Compra un arma en la Armería');
       sounds.playError();
       return;
     }
     if (player.activeSlot === slotIndex) {
       player.slotIdx[key] = (player.slotIdx[key] + 1) % list.length;
     }
-    player.activeSlot = slotIndex;
-  } else {
-    const kind = slotIndex === 3 ? 'explosive' : 'heal';
-    const list = profile.owned[kind].filter((id) => (profile.items[id] ?? 0) > 0);
-    if (!list.length) {
-      toast('🎒 Sin ' + (kind === 'explosive' ? 'bombas' : 'curaciones') + ' — compra en la tienda');
-      sounds.playError();
-      return;
-    }
-    if (player.activeSlot === slotIndex) {
-      const cur = list.indexOf(player.activeItem[kind]);
-      player.activeItem[kind] = list[(cur + 1) % list.length];
-    } else if (!list.includes(player.activeItem[kind])) {
-      player.activeItem[kind] = list[0];
-    }
-    player.activeSlot = slotIndex;
   }
+  player.activeSlot = slotIndex;
   equipped.id = null;
   equipCurrent();
 }
@@ -551,7 +723,12 @@ async function buildRemoteAvatar(entry) {
 
 const bots = [];
 const SIM_NAMES = ['Rayo', 'Tornado', 'Cóndor', 'Relámpago', 'Titán'];
-const SIM_TOWN_SPOTS = [[-20, -20], [20, 20], [-20, 20], [20, -20], [0, -30]];
+const SIM_TOWN_SPOTS = [
+  [-25, 0], [25, 0], [-75, 0], [75, 0],
+  [0, -25], [0, 25], [0, -75], [0, 75],
+  [-25, -25], [25, 25], [-25, 25], [25, -25],
+  [-75, -75], [75, 75], [-75, 75], [75, -75],
+];
 const BOT_COLORS = [0xd23b3b, 0x3b6bd2, 0x3bd26b, 0xd2b23b, 0x9b3bd2];
 
 function addBot(name, team = null) {
@@ -767,15 +944,15 @@ function killPlayer() {
 function shoot() {
   const now = performance.now();
   if (player.dying || now < player.lastShotAt || now < player.reloadUntil) return;
-  if (player.activeSlot === 3) {
+  if (player.activeSlot === 4) {
     useExplosive();
     return;
   }
-  if (player.activeSlot === 4) {
+  if (player.activeSlot === 3) {
     useHeal();
     return;
   }
-  if (player.activeSlot === 0) {
+  if (player.activeSlot === 2) {
     meleeAttack(now);
     return;
   }
@@ -1021,6 +1198,15 @@ function updateInteract() {
       break;
     }
   }
+  if (!nearInteract) {
+    for (const d of doorObjs) {
+      const dist = Math.hypot(p.x - d.pivot.position.x, p.z - d.pivot.position.z);
+      if (dist < 2.4) {
+        nearInteract = { label: d.open ? '🚪 Cerrar puerta [F]' : '🚪 Abrir puerta [F]', kind: 'door' };
+        break;
+      }
+    }
+  }
   const camInfo = cameraReadout();
   const hint = everLocked ? '' : '🎥 Haz clic para capturar el mouse · WASD moverse · Shift correr · Espacio saltar · ';
   if (ui.roomStatus) ui.roomStatus.textContent = hint + (nearInteract ? nearInteract.label + ' · ' : '') + camInfo;
@@ -1175,7 +1361,7 @@ function buyEntry(entry) {
 
 function updateHotbar() {
   if (!ui.hotbar) return;
-  const slotKeys = ['melee', 'gun1', 'gun2', 'explosive', 'heal'];
+  const slotKeys = SLOT_MAP;
   for (let i = 0; i < slotKeys.length; i++) {
     const el = ui.hotbar.querySelector('[data-slot="' + slotKeys[i] + '"]');
     if (!el) continue;
@@ -1280,6 +1466,10 @@ function moveWithCollisions(pos, delta, radius = 0.35, height = 1.7) {
             pos.y = col.min.y - height;
             player.vel.y = 0;
           }
+        } else if (axis !== 'y' && col.max.y - pos.y <= 0.55 && player.vel.y <= 0.1) {
+          pos.y = col.max.y;
+          player.vel.y = 0;
+          player.grounded = true;
         } else if (delta[axis] > 0) {
           pos[axis] = col.min[axis] - radius;
         } else {
@@ -1363,7 +1553,7 @@ function updatePlayer(dt, now) {
     dying: player.dying,
     slideTilt: sliding ? 1 : 0,
   });
-  camera.position.set(0, player.crouch || sliding ? CROUCH_EYE : EYE_HEIGHT, 0);
+  camera.position.set(0, player.crouch || sliding ? CROUCH_EYE : EYE_HEIGHT, -0.22);
 
   if (attackHeld && equipped.kind === 'gun' && equipped.spec?.auto) shoot();
 }
@@ -1529,16 +1719,23 @@ const mmCtx = ui.minimap ? ui.minimap.getContext('2d') : null;
 function drawMinimap() {
   if (!mmCtx) return;
   const size = ui.minimap.width;
-  const scale = size / 130;
+  const scale = size / 210;
   mmCtx.clearRect(0, 0, size, size);
   mmCtx.save();
   mmCtx.translate(size / 2, size / 2);
   mmCtx.rotate(-vision.vision.yaw);
   mmCtx.fillStyle = '#6f7d54';
-  mmCtx.fillRect(-90 * scale, -90 * scale, 180 * scale, 180 * scale);
+  mmCtx.fillRect(-100 * scale, -100 * scale, 200 * scale, 200 * scale);
+  mmCtx.fillStyle = '#3b3f45';
+  for (const c of [-75, -25, 25, 75]) {
+    mmCtx.fillRect((c - 6) * scale, -100 * scale, 12 * scale, 200 * scale);
+    mmCtx.fillRect(-100 * scale, (c - 6) * scale, 200 * scale, 12 * scale);
+  }
+  mmCtx.fillStyle = '#4e7a3a';
+  mmCtx.fillRect(-17 * scale, -17 * scale, 34 * scale, 34 * scale);
   mmCtx.fillStyle = '#2e3338';
   mmCtx.beginPath();
-  mmCtx.arc(0, 0, 9 * scale, 0, Math.PI * 2);
+  mmCtx.arc(-8 * scale, 8 * scale, 6 * scale, 0, Math.PI * 2);
   mmCtx.fill();
   const now = performance.now();
   for (const bot of bots) {
@@ -1572,6 +1769,7 @@ function frameUpdate(dt, now) {
   if (!podiumOpen && !shopOpenKind) updatePlayer(dt, now);
   updateBots(dt, now);
   updateProjectiles(dt, now);
+  updateDoors(dt);
   updateEffects(dt);
   updateRemotes(dt);
   updateInteract();
@@ -1613,7 +1811,7 @@ function frameUpdate(dt, now) {
   }
 
   if (camera.parent !== playerRoot) playerRoot.add(camera);
-  if (!Number.isFinite(camera.position.x + camera.position.y + camera.position.z)) camera.position.set(0, EYE_HEIGHT, 0);
+  if (!Number.isFinite(camera.position.x + camera.position.y + camera.position.z)) camera.position.set(0, EYE_HEIGHT, -0.22);
   camera.rotation.z = 0;
   vision.rig.rig.visible = true;
 }
@@ -1651,6 +1849,8 @@ function tryInteract() {
   if (!nearInteract) return;
   if (nearInteract.kind === 'jump') {
     launchToTown();
+  } else if (nearInteract.kind === 'door') {
+    toggleDoor();
   } else {
     openShop(nearInteract.kind);
   }
@@ -1723,7 +1923,14 @@ window.addEventListener('keydown', (event) => {
   }
   switch (code) {
     case 'keye':
-      if (nearInteract) tryInteract();
+      if (nearInteract) {
+        tryInteract();
+      } else if (equipped.kind === 'gun') {
+        player.aiming = !player.aiming;
+      }
+      break;
+    case 'keyf':
+      toggleDoor();
       break;
     case 'keyr':
       reload();
@@ -1733,9 +1940,6 @@ window.addEventListener('keydown', (event) => {
       break;
     case 'keyv':
       doDash();
-      break;
-    case 'keyf':
-      useAbility();
       break;
     case 'keyt':
       vision.rig.playInspect(1800);
@@ -1836,11 +2040,10 @@ if (ui.quickBar) {
 window.addEventListener('wheel', (event) => {
   if (!canControl()) return;
   const available = [0, 1, 2, 3, 4].filter((i) => {
-    if (i === 0) return true;
-    if (i === 1) return (profile.owned.gun1?.length ?? 0) > 0;
-    if (i === 2) return (profile.owned.gun2?.length ?? 0) > 0;
-    if (i === 3) return profile.owned.explosive.some((id) => (profile.items[id] ?? 0) > 0);
-    return profile.owned.heal.some((id) => (profile.items[id] ?? 0) > 0);
+    const key = SLOT_MAP[i];
+    if (key === 'melee') return true;
+    if (key === 'gun1' || key === 'gun2') return (profile.owned[key]?.length ?? 0) > 0;
+    return profile.owned[key].some((id) => (profile.items[id] ?? 0) > 0);
   });
   if (available.length < 2) return;
   const idx = available.indexOf(player.activeSlot);
@@ -2122,6 +2325,8 @@ function startEngine() {
       if (!profile.owned.gun1?.length) profile.owned.gun1 = ['pistol'];
       if (!profile.owned.explosive?.length) profile.owned.explosive = ['grenade'];
       if (!profile.owned.heal?.length) profile.owned.heal = ['medkit'];
+      if (!profile.owned.gun2?.includes('ak27')) profile.owned.gun2 = ['ak27', ...(profile.owned.gun2 ?? [])];
+      if (!profile.owned.melee?.includes('knife')) profile.owned.melee = ['knife', ...(profile.owned.melee ?? [])];
       equipCurrent();
       refreshHud();
       updateHotbar();

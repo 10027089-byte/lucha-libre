@@ -4,7 +4,7 @@ import { createFirstPersonRig } from './animations.js';
 const PITCH_LIMIT = 1.484;
 
 export function createVision({ camera, playerRoot, head, canvas, hooks = {} }) {
-  camera.position.set(0, 1.62, 0);
+  camera.position.set(0, 1.62, -0.22);
   camera.rotation.set(0, 0, 0, 'YXZ');
   playerRoot.add(camera);
   if (head) head.visible = false;
