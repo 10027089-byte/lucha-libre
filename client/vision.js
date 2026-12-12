@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { createFirstPersonRig } from './animations.js';
 
-const PITCH_LIMIT = 1.484;
+// Tercera persona: órbita vertical de -25° (abajo) a +75° (arriba)
+const PITCH_LIMIT = 1.309;
+const PITCH_MIN = -0.436;
 
 export function createVision({ camera, playerRoot, head, canvas, hooks = {} }) {
   camera.position.set(0, 1.62, -0.22);
@@ -16,7 +18,7 @@ export function createVision({ camera, playerRoot, head, canvas, hooks = {} }) {
   const rig = rigHolder.rig;
 
   function applyLook() {
-    yawObj.pitch = THREE.MathUtils.clamp(yawObj.pitch, -PITCH_LIMIT, PITCH_LIMIT);
+    yawObj.pitch = THREE.MathUtils.clamp(yawObj.pitch, PITCH_MIN, PITCH_LIMIT);
     camera.rotation.set(yawObj.pitch, yawObj.yaw, 0, 'YXZ');
   }
 
@@ -61,7 +63,7 @@ export function createVision({ camera, playerRoot, head, canvas, hooks = {} }) {
   }
 
   function recoilKick(amount) {
-    yawObj.pitch = THREE.MathUtils.clamp(yawObj.pitch + amount, -PITCH_LIMIT, PITCH_LIMIT);
+    yawObj.pitch = THREE.MathUtils.clamp(yawObj.pitch + amount, PITCH_MIN, PITCH_LIMIT);
     applyLook();
   }
 

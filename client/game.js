@@ -1225,6 +1225,7 @@ function equipCurrent() {
     equipped.spec = spec;
     vision.rig.setWeapon(model, slotKey === 'melee' ? 'melee' : 'gun', { oneHanded: !spec.twoHanded });
   }
+  refreshBodyWeapon();
   updateHotbar();
 }
 
@@ -2068,29 +2069,8 @@ function updateInteract() {
       }
     }
   }
-  const camInfo = cameraReadout();
-  const hint = everLocked ? '' : '🎥 Haz clic para capturar el mouse · WASD moverse · Shift correr · Espacio saltar · ';
-  if (ui.roomStatus) ui.roomStatus.textContent = hint + (nearInteract ? nearInteract.label + ' · ' : '') + camInfo;
-}
-
-function cameraReadout() {
-  const p = playerRoot.position;
-  const yawDeg = Math.round(THREE.MathUtils.euclideanModulo(vision.vision.yaw, Math.PI * 2) * 180 / Math.PI);
-  const fwd = { x: -Math.sin(vision.vision.yaw), z: -Math.cos(vision.vision.yaw) };
-  let best = null;
-  let bestAngle = 0.7;
-  for (const label of lookLabels) {
-    const vx = label.x - p.x;
-    const vz = label.z - p.z;
-    const len = Math.hypot(vx, vz) || 1;
-    const dot = (vx / len) * fwd.x + (vz / len) * fwd.z;
-    const angle = Math.acos(THREE.MathUtils.clamp(dot, -1, 1));
-    if (angle < bestAngle) {
-      bestAngle = angle;
-      best = label.name;
-    }
-  }
-  return '🎥 yaw ' + yawDeg + '°' + (best ? ' · Mirando: ' + best : '');
+  const hint = everLocked ? '' : '🎥 Haz clic para capturar el mouse · WASD moverse · Shift correr · Espacio saltar';
+  if (ui.roomStatus) ui.roomStatus.textContent = hint + (nearInteract ? (hint ? ' · ' : '') + nearInteract.label : '');
 }
 
 function statusText() {
@@ -2493,6 +2473,7 @@ async function buildLocalAvatar() {
   });
   playerRoot.add(model);
   localBody = model;
+  refreshBodyWeapon();
 }
 
 function updateLocalBody(dt) {
@@ -2502,10 +2483,30 @@ function updateLocalBody(dt) {
   const sp = Math.hypot(dxs, dzs) / Math.max(dt, 0.0001);
   lastBodyPos.copy(playerRoot.position);
   localBody.position.set(0, 0, 0);
-  localBody.rotation.y = (player.heli ? player.heli.yaw : vision.vision.yaw) + Math.PI;
   localBody.scale.y = player.crouch ? 0.7 : 1;
+
+  // --- yaw independiente: el personaje NO gira con la camara ---
+  // gira hacia donde camina; si apunta/dispara/esta a bordo, hacia el objetivo
+  const now = performance.now();
+  let targetYaw = null;
   if (player.heli) {
-    // sentado a bordo
+    targetYaw = player.heli.yaw + Math.PI;
+  } else if (player.zone === 'plane') {
+    targetYaw = vision.vision.yaw + Math.PI;
+  } else if (player.aiming || attackHeld || (player.lastShotAt && now - player.lastShotAt < 900)) {
+    targetYaw = vision.vision.yaw + Math.PI;
+  } else if (sp > 0.6) {
+    targetYaw = Math.atan2(dxs, dzs);
+  }
+  if (targetYaw == null) targetYaw = bodyYaw ?? vision.vision.yaw + Math.PI;
+  if (bodyYaw == null) bodyYaw = targetYaw;
+  let dYaw = targetYaw - bodyYaw;
+  while (dYaw > Math.PI) dYaw -= Math.PI * 2;
+  while (dYaw < -Math.PI) dYaw += Math.PI * 2;
+  bodyYaw += dYaw * Math.min(1, dt * (player.aiming || attackHeld ? 14 : 9));
+  localBody.rotation.y = bodyYaw;
+
+  if (player.heli) {
     if (localBodyParts.legL) localBodyParts.legL.rotation.x = 0.35;
     if (localBodyParts.legR) localBodyParts.legR.rotation.x = 0.35;
     if (localBodyParts.armL) localBodyParts.armL.rotation.x = -0.7;
@@ -2530,34 +2531,66 @@ function updateLocalBody(dt) {
   if (localBodyParts.armR) localBodyParts.armR.rotation.x = THREE.MathUtils.lerp(localBodyParts.armR.rotation.x, armTarget, lerpK);
 }
 
+let bodyYaw = null;
+let bodyWeapon = null;
+function refreshBodyWeapon() {
+  if (!localBody) return;
+  if (bodyWeapon) {
+    localBody.remove(bodyWeapon);
+    bodyWeapon = null;
+  }
+  try {
+    let model = null;
+    if (equipped.kind === 'item') {
+      if (equipped.id) model = buildItemModel(equipped.id);
+    } else if (equipped.id) {
+      model = buildWeaponModel(equipped.id);
+    }
+    if (!model) return;
+    const holder = new THREE.Group();
+    holder.name = 'bodyWeapon';
+    holder.add(model);
+    // mano derecha aproximada del personaje (el arma apunta al frente -Z)
+    holder.position.set(0.3, 0.98, -0.32);
+    holder.rotation.set(player.aiming ? -0.08 : 0.05, 0, 0);
+    holder.scale.setScalar(0.95);
+    localBody.add(holder);
+    bodyWeapon = holder;
+  } catch (err) {
+    console.warn('[body-weapon]', err);
+  }
+}
+
 function updateThirdPersonCamera(dt) {
   const yaw = vision.vision.yaw;
-  const cy = Math.cos(yaw);
-  const sy = Math.sin(yaw);
+  const pitch = vision.vision.pitch;
   const lerpK = Math.min(1, dt * 10);
-  camShoulder.x += ((player.aiming ? 0.5 : 0.65) - camShoulder.x) * lerpK;
-  camShoulder.z += ((player.aiming ? 1.3 : 2.5) - camShoulder.z) * lerpK;
-  const eye = player.crouch ? CROUCH_EYE : EYE_HEIGHT;
-  const origin = new THREE.Vector3(playerRoot.position.x, playerRoot.position.y + eye, playerRoot.position.z);
-  const desired = new THREE.Vector3(
-    origin.x + camShoulder.x * cy + camShoulder.z * sy,
-    origin.y + 0.12,
-    origin.z - camShoulder.x * sy + camShoulder.z * cy
+  camShoulder.x += ((player.aiming ? 0.55 : 0.7) - camShoulder.x) * lerpK;
+  camShoulder.z += ((player.aiming ? 1.6 : 3.0) - camShoulder.z) * lerpK;
+  const pivot = new THREE.Vector3(
+    playerRoot.position.x,
+    playerRoot.position.y + (player.crouch ? CROUCH_EYE * 0.85 : 1.45),
+    playerRoot.position.z
   );
-  const dirv = desired.clone().sub(origin);
+  // orbita real: la camara gira alrededor del pivote con yaw Y pitch
+  const cp = Math.cos(pitch);
+  const back = new THREE.Vector3(Math.sin(yaw) * cp, -Math.sin(pitch), Math.cos(yaw) * cp);
+  const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+  const desired = pivot.clone()
+    .addScaledVector(back, camShoulder.z)
+    .addScaledVector(right, camShoulder.x)
+    .add(new THREE.Vector3(0, 0.2, 0));
+  const dirv = desired.clone().sub(pivot);
   const dist = dirv.length();
   dirv.normalize();
   let d = dist;
   try {
-    const ray = new THREE.Raycaster(origin, dirv, 0.2, dist);
+    const ray = new THREE.Raycaster(pivot, dirv, 0.2, dist);
     const hits = ray.intersectObjects(scene.children, true).filter((h) => !isOwnRigPart(h.object) && !botFromObject(h.object) && heliFromObject(h.object) !== player.heli);
     if (hits.length && hits[0].distance < dist) d = Math.max(0.45, hits[0].distance - 0.25);
   } catch {}
-  camera.position.set(
-    origin.x + dirv.x * d - playerRoot.position.x,
-    origin.y + dirv.y * d - playerRoot.position.y,
-    origin.z + dirv.z * d - playerRoot.position.z
-  );
+  const world = pivot.clone().addScaledVector(dirv, d);
+  camera.position.set(world.x - playerRoot.position.x, world.y - playerRoot.position.y, world.z - playerRoot.position.z);
 }
 
 function getAimRay() {
@@ -3589,6 +3622,9 @@ function startEngine() {
       const palette = { ...Boxity.getAppearance() };
       if (spec.skinTextureUrl) palette.skinTexture = spec.skinTextureUrl;
       vision.rig.setPalette(palette);
+      try {
+        buildLocalAvatar();
+      } catch {}
     }).catch((err) => console.warn('[Boxity] avatar spec', err));
   } catch (err) {
     console.warn('[Boxity] avatar spec', err);
