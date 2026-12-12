@@ -250,12 +250,207 @@ function buildFlyHeli(id, lx, lz, colorBody) {
   h.engine = 0;
   h.seats = HELI_SEATS.map(() => null);
   h.body.rotation.y = h.yaw;
+  h.heliCol = { min: new THREE.Vector3(), max: new THREE.Vector3() };
+  colliders.push(h.heliCol);
+  syncHeliCollider(h);
   flyHelis.push(h);
   heliRotors.push(h);
   return h;
 }
 buildFlyHeli('heli-a', 34, 34, 0x3da66b);
 buildFlyHeli('heli-b', -34, -34, 0xc9a53d);
+
+// ---------- Helipuertos H de combate (solo Team vs Team) ----------
+const HELI_HP_MAX = 400;
+const padObjs = [];
+
+function syncHeliCollider(h) {
+  const c = h.heliCol;
+  if (!c) return;
+  if (!h.alive) {
+    c.min.set(0, -9999, 0);
+    c.max.set(0, -9999, 0);
+    return;
+  }
+  const p = h.body.position;
+  const L = 8.4;
+  const W = 3.2;
+  const s = Math.abs(Math.sin(h.yaw));
+  const co = Math.abs(Math.cos(h.yaw));
+  const ex = s * L + co * W;
+  const ez = co * L + s * W;
+  c.min.set(p.x - ex, p.y - 0.2, p.z - ez);
+  c.max.set(p.x + ex, p.y + 4.4, p.z + ez);
+}
+
+function makeHpBar() {
+  const cnv = document.createElement('canvas');
+  cnv.width = 256;
+  cnv.height = 40;
+  const tex = new THREE.CanvasTexture(cnv);
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+  spr.scale.set(5, 0.78, 1);
+  spr.renderOrder = 5;
+  return { spr, cnv, tex };
+}
+
+function drawHpBar(bar, frac, colorCss) {
+  const ctx = bar.cnv.getContext('2d');
+  ctx.clearRect(0, 0, 256, 40);
+  ctx.fillStyle = '#0b0f14d0';
+  ctx.beginPath();
+  ctx.roundRect(2, 2, 252, 36, 9);
+  ctx.fill();
+  ctx.strokeStyle = '#ffffff70';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  const w = Math.max(0, Math.min(1, frac)) * 236;
+  ctx.fillStyle = colorCss;
+  ctx.beginPath();
+  ctx.roundRect(10, 8, w, 24, 6);
+  ctx.fill();
+  bar.tex.needsUpdate = true;
+}
+
+function buildHelipad(lx, lz, id, colorBody, barColor) {
+  const wx = TOWN_OFFSET.x + lx;
+  const wz = TOWN_OFFSET.z + lz;
+  const group = new THREE.Group();
+  const padGeos = [];
+  const markGeos = [];
+  const postGeos = [];
+  const addP = (arr, w, h, d, x, y, z) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); arr.push(g); };
+  const addC = (arr, r, h, x, y, z, seg = 8) => { const g = new THREE.CylinderGeometry(r, r, h, seg); g.translate(x, y, z); arr.push(g); };
+  // plataforma + borde perimetral
+  addP(padGeos, 16, 0.5, 16, 0, 0.25, 0);
+  addP(padGeos, 17, 0.34, 0.7, 0, 0.17, -8.2);
+  addP(padGeos, 17, 0.34, 0.7, 0, 0.17, 8.2);
+  addP(padGeos, 0.7, 0.34, 17, -8.2, 0.17, 0);
+  addP(padGeos, 0.7, 0.34, 17, 8.2, 0.17, 0);
+  // banda de color del bando
+  addP(padGeos, 13, 0.1, 1.1, 0, 0.55, -6.4);
+  // marca H (3 barras blancas)
+  addP(markGeos, 1.4, 0.09, 10, -2.7, 0.54, 0);
+  addP(markGeos, 1.4, 0.09, 10, 2.7, 0.54, 0);
+  addP(markGeos, 4, 0.09, 1.4, 0, 0.54, 0);
+  // postes con focos en las 4 esquinas
+  for (const [sx, sz] of [[-7.4, -7.4], [7.4, -7.4], [-7.4, 7.4], [7.4, 7.4]]) {
+    addC(postGeos, 0.14, 1.2, sx, 0.9, sz);
+    addColliderBox(new THREE.Vector3(wx + sx - 0.2, 0, wz + sz - 0.2), new THREE.Vector3(wx + sx + 0.2, 1.5, wz + sz + 0.2));
+  }
+  const padMesh = new THREE.Mesh(BufferGeometryUtils.mergeGeometries(padGeos, false), new THREE.MeshStandardMaterial({ color: 0x3a4048, roughness: 0.9 }));
+  const markMesh = new THREE.Mesh(BufferGeometryUtils.mergeGeometries(markGeos, false), new THREE.MeshStandardMaterial({ color: 0xf2f4f6, roughness: 0.7 }));
+  const postMesh = new THREE.Mesh(BufferGeometryUtils.mergeGeometries(postGeos, false), new THREE.MeshStandardMaterial({ color: 0x22262b, roughness: 0.6, metalness: 0.3 }));
+  group.add(padMesh, markMesh, postMesh);
+  const lampMat = new THREE.MeshStandardMaterial({ color: barColor, emissive: barColor, emissiveIntensity: 1.4 });
+  const lampGeos = [];
+  for (const [sx, sz] of [[-7.4, -7.4], [7.4, -7.4], [-7.4, 7.4], [7.4, 7.4]]) {
+    const g = new THREE.SphereGeometry(0.22, 8, 6);
+    g.translate(sx, 1.56, sz);
+    lampGeos.push(g);
+  }
+  group.add(new THREE.Mesh(BufferGeometryUtils.mergeGeometries(lampGeos, false), lampMat));
+  group.position.set(wx, 0, wz);
+  scene.add(group);
+  // collider de la plataforma
+  addColliderBox(new THREE.Vector3(wx - 8.5, 0, wz - 8.5), new THREE.Vector3(wx + 8.5, 0.5, wz + 8.5));
+
+  // helicóptero táctico de combate (destruible, disparable desde dentro)
+  const h = makeHeli(scene, wx, 1.15, wz, colorBody);
+  h.id = id;
+  h.combat = true;
+  h.barColor = barColor;
+  h.maxHp = HELI_HP_MAX;
+  h.hp = HELI_HP_MAX;
+  h.alive = true;
+  h.pad = { x: wx, y: 1.15, z: wz };
+  h.baseYaw = lx < 0 ? Math.PI * 1.25 : Math.PI * 0.25;
+  h.yaw = h.baseYaw;
+  h.speed = 0;
+  h.vy = 0;
+  h.tilt = { pitch: 0, roll: 0 };
+  h.engine = 0;
+  h.seats = HELI_SEATS.map(() => null);
+  h.body.rotation.y = h.yaw;
+  const bar = makeHpBar();
+  bar.spr.position.y = 5.2;
+  h.body.add(bar.spr);
+  drawHpBar(bar, 1, barColor);
+  h.bar = bar;
+  h.heliCol = { min: new THREE.Vector3(), max: new THREE.Vector3() };
+  colliders.push(h.heliCol);
+  syncHeliCollider(h);
+  flyHelis.push(h);
+  heliRotors.push(h);
+  padObjs.push({ id, group, heli: h });
+  return h;
+}
+buildHelipad(-84, -84, 'heli-pad-blue', 0x2f5db3, '#4d8bff');
+buildHelipad(84, 84, 'heli-pad-red', 0xb3402f, '#ff5d3a');
+
+function damageHeli(h, dmg) {
+  if (!h.combat || !h.alive) return;
+  h.hp -= dmg;
+  drawHpBar(h.bar, h.hp / h.maxHp, h.barColor);
+  if (h.hp <= 0) destroyHeli(h);
+}
+
+function explodeHeliVisual(pos) {
+  sounds.playExplosion();
+  spawnParticles(pos.clone(), 0xffa03a, 34, 10, 0.16, 0.8);
+  spawnParticles(pos.clone(), 0x33383d, 20, 5, 0.25, 1.4);
+  const flash = new THREE.PointLight(0xff8833, 40, 26);
+  flash.position.copy(pos);
+  scene.add(flash);
+  setTimeout(() => scene.remove(flash), 140);
+}
+
+function destroyHeli(h) {
+  if (!h.alive) return;
+  h.alive = false;
+  h.hp = 0;
+  explodeHeliVisual(h.body.position);
+  h.body.visible = false;
+  h.respawnAt = performance.now() + 30000;
+  if (player.heli === h) exitHeli();
+  h.seats = h.seats.map(() => null);
+  syncHeliCollider(h);
+}
+
+function updateCombatHelis(now) {
+  const on = mode === 'teams';
+  for (const p of padObjs) {
+    const h = p.heli;
+    p.group.visible = on;
+    if (!on) {
+      h.body.visible = false;
+      h.heliCol.min.set(0, -9999, 0);
+      h.heliCol.max.set(0, -9999, 0);
+      continue;
+    }
+    if (!h.alive && now >= h.respawnAt) {
+      h.alive = true;
+      h.hp = h.maxHp;
+      h.body.position.set(h.pad.x, h.pad.y, h.pad.z);
+      h.yaw = h.baseYaw;
+      h.speed = 0;
+      h.vy = 0;
+      h.tilt.pitch = 0;
+      h.tilt.roll = 0;
+      h.engine = 0;
+      h.body.rotation.set(0, h.yaw, 0);
+      h.seats = h.seats.map(() => null);
+      drawHpBar(h.bar, 1, h.barColor);
+      syncHeliCollider(h);
+    }
+    h.body.visible = h.alive;
+    if (h.alive) syncHeliCollider(h);
+    else {
+      h.heliCol.min.set(0, -9999, 0);
+      h.heliCol.max.set(0, -9999, 0);
+    }
+  }
+}
 
 function heliSeatOffset(h, seatIdx) {
   const st = HELI_SEATS[seatIdx] ?? HELI_SEATS[1];
@@ -268,6 +463,7 @@ function tryBoardHeli() {
   let best = null;
   let bestD = 5;
   for (const h of flyHelis) {
+    if (h.combat && !h.alive) continue;
     const d = Math.hypot(p.x - h.body.position.x, p.z - h.body.position.z) + Math.abs(p.y - h.body.position.y) * 0.4;
     if (d < bestD) { bestD = d; best = h; }
   }
@@ -293,7 +489,7 @@ function exitHeli() {
   if (player.heliSeat >= 0 && player.heliSeat < h.seats.length) h.seats[player.heliSeat] = null;
   player.heli = null;
   player.heliSeat = -1;
-  const side = new THREE.Vector3(Math.cos(h.yaw), 0, -Math.sin(h.yaw)).multiplyScalar(3.4);
+  const side = new THREE.Vector3(Math.cos(h.yaw), 0, -Math.sin(h.yaw)).multiplyScalar(5);
   playerRoot.position.copy(h.body.position).add(side).add(new THREE.Vector3(0, 0.8, 0));
   player.vel.set(h.speed * -Math.sin(h.yaw) * 0.4, -1, h.speed * -Math.cos(h.yaw) * 0.4);
   player.zone = 'town';
@@ -1347,7 +1543,7 @@ function killPlayer() {
 function shoot() {
   const now = performance.now();
   if (player.dying || now < player.lastShotAt || now < player.reloadUntil) return;
-  const mounted = player.heli || player.zone === 'plane';
+  const mounted = player.zone === 'plane' || (player.heli && !player.heli.combat);
   if (mounted && player.activeSlot !== 3) {
     if (!player.blockedFireToastAt || now - player.blockedFireToastAt > 2500) {
       player.blockedFireToastAt = now;
@@ -1407,13 +1603,28 @@ function botFromObject(obj) {
   return null;
 }
 
+function heliFromObject(obj) {
+  let node = obj;
+  while (node) {
+    for (const h of flyHelis) if (h.body === node) return h;
+    node = node.parent;
+  }
+  return null;
+}
+
 function fireHitscan(origin, dir, spec) {
   const ray = new THREE.Raycaster(origin, dir, 0.1, spec.range);
   const targets = bots.filter((b) => b.alive && isEnemy(b)).map((b) => b.mesh);
   const hits = ray.intersectObjects(targets, true);
-  const wallHits = ray.intersectObjects(scene.children, true).filter((h) => !targets.includes(h.object));
+  const wallHits = ray.intersectObjects(scene.children, true).filter((h) => !targets.includes(h.object) && heliFromObject(h.object) !== player.heli);
   const wall = wallHits.length ? wallHits[0] : null;
   const hit = hits.length ? hits[0] : null;
+  const wallHeli = wall ? heliFromObject(wall.object) : null;
+  if (wallHeli && wallHeli.combat && wallHeli.alive && (!hit || wall.distance < hit.distance)) {
+    damageHeli(wallHeli, spec.dmg);
+    spawnParticles(wall.point, 0xffd27a, 6, 3.4, 0.05, 0.35);
+    return;
+  }
   const endPoint = hit && (!wall || hit.distance < wall.distance) ? hit.point : wall ? wall.point : origin.clone().addScaledVector(dir, spec.range);
   spawnTracer(origin, endPoint);
   if (hit && (!wall || hit.distance < wall.distance)) {
@@ -1553,6 +1764,12 @@ function explode(pos, dmg, radius) {
     const d = bot.pos.distanceTo(pos);
     if (d < radius) damageBot(bot, dmg * (1 - d / radius));
   }
+  for (const h of flyHelis) {
+    if (!h.combat || !h.alive) continue;
+    const d = h.body.position.distanceTo(pos);
+    const r = radius + 3;
+    if (d < r) damageHeli(h, dmg * (1 - d / r));
+  }
   const pd = playerRoot.position.distanceTo(pos);
   if (pd < radius) damagePlayer(dmg * (1 - pd / radius), pos);
 }
@@ -1613,6 +1830,7 @@ function updateInteract() {
   }
   if (!nearInteract && !player.heli) {
     for (const h of flyHelis) {
+      if (h.combat && !h.alive) continue;
       const d = Math.hypot(p.x - h.body.position.x, p.z - h.body.position.z) + Math.abs(p.y - h.body.position.y) * 0.4;
       if (d < 5) {
         nearInteract = { label: '🚁 Abordar helicóptero [F]', kind: 'info' };
@@ -2156,6 +2374,8 @@ function updateEffects(dt) {
     heli.rotor.rotation.y += dt * spin;
     heli.tailRotor.rotation.x += dt * spin * 1.7;
   }
+  for (const heli of flyHelis) syncHeliCollider(heli);
+  updateCombatHelis(now);
 }
 
 function updateRemotes(dt) {
