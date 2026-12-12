@@ -385,7 +385,7 @@ export function getPlatformEnv() {
 
 export function openMenu() {
   const S = sdk();
-  const open = pickMethod(S?.ui, ['openMenu']) ?? pickMethod(S, ['openMenu']);
+  const open = pickMethod(S?.game, ['openMenu']) ?? pickMethod(S?.ui, ['openMenu']) ?? pickMethod(S, ['openMenu']);
   if (open) {
     try {
       open();
@@ -604,6 +604,84 @@ export function reportStats(stats = {}) {
   return stats;
 }
 
+// --- Ciclo de juego extendido: gameplayEnd al salir definitivamente ---
+export function gameplayEnd() {
+  const S = sdk();
+  const end = pickMethod(S?.game, ['gameplayEnd', 'endGame']);
+  if (end) {
+    try {
+      Promise.resolve(end()).catch(() => {});
+      return true;
+    } catch {}
+  }
+  try {
+    S?.game?.gameplayStop?.();
+  } catch {}
+  return false;
+}
+
+// --- Anuncios ---
+export async function showInterstitialAd() {
+  const S = sdk();
+  const ads = S?.ads ?? S;
+  const show = pickMethod(ads, ['showInterstitial', 'showInterstitialAd', 'interstitial']);
+  if (!show) return false;
+  try {
+    await Promise.resolve(show());
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function showRewardedAd() {
+  const S = sdk();
+  const ads = S?.ads ?? S;
+  const show = pickMethod(ads, ['showRewarded', 'showRewardedAd', 'rewarded']);
+  if (!show) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (ok) => {
+      if (!settled) {
+        settled = true;
+        resolve(Boolean(ok));
+      }
+    };
+    try {
+      Promise.resolve(show(() => finish(true)))
+        .then((result) => {
+          if (result && typeof result === 'object') finish(Boolean(result.reward ?? result.rewarded ?? result.success ?? true));
+          else if (result === true) finish(true);
+        })
+        .catch(() => finish(false));
+      setTimeout(() => finish(false), 120000);
+    } catch {
+      finish(false);
+    }
+  });
+}
+
+// --- Respawn solicitado por el portal ---
+const respawnListeners = new Set();
+export function onRespawnRequest(callback) {
+  if (typeof callback === 'function') respawnListeners.add(callback);
+  const S = sdk();
+  const target = S?.player ?? S?.game ?? S;
+  const hook = pickMethod(target, ['onRespawnRequest', 'onRespawn', 'onPlayerRespawn']);
+  if (hook) {
+    try {
+      hook(() => {
+        for (const listener of [...respawnListeners]) {
+          try {
+            listener();
+          } catch {}
+        }
+      });
+    } catch {}
+  }
+  return () => respawnListeners.delete(callback);
+}
+
 const stateListeners = new Set();
 let stateSdkHooked = false;
 function emitPlayerState(state) {
@@ -665,6 +743,10 @@ if (typeof window !== 'undefined') {
     reportDeath,
     gameplayStart,
     gameplayStop,
+    gameplayEnd,
+    showInterstitialAd,
+    showRewardedAd,
+    onRespawnRequest,
     getPlatformEnv,
     openMenu,
     onMenu,

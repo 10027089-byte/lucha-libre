@@ -23,7 +23,7 @@ const GRAVITY = 22;
 const PARACHUTE_FALL = 4.5;
 
 const ui = {};
-for (const id of ['hud', 'room-count', 'room-status', 'health', 'damage', 'money', 'kills', 'medkits', 'bombs', 'ability', 'ammo', 'mute', 'zone', 'weapon-label', 'round-clock', 'team-score', 'shop-modal', 'shop-title', 'shop-tabs', 'shop-items', 'shop-close', 'quick-bar', 'mode-panel', 'mode-ffa', 'mode-teams', 'simulate-16', 'deploy-countdown', 'hotbar', 'touch-controls', 'move-pad', 'joy-knob', 'minimap', 'damage-vignette', 'damage-indicator', 'crosshair', 'toast', 'podium', 'podium-list', 'podium-next']) {
+for (const id of ['hud', 'room-count', 'room-status', 'health', 'damage', 'money', 'kills', 'medkits', 'bombs', 'ability', 'ammo', 'mute', 'zone', 'weapon-label', 'round-clock', 'team-score', 'shop-modal', 'shop-title', 'shop-tabs', 'shop-items', 'shop-close', 'shop-ad', 'quick-bar', 'mode-panel', 'mode-ffa', 'mode-teams', 'simulate-16', 'deploy-countdown', 'hotbar', 'touch-controls', 'move-pad', 'joy-knob', 'minimap', 'damage-vignette', 'damage-indicator', 'crosshair', 'toast', 'podium', 'podium-list', 'podium-next']) {
   const el = document.getElementById(id);
   ui[id] = el;
   ui[id.replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = el;
@@ -1671,6 +1671,9 @@ function killPlayer() {
   } catch (err) {
     console.warn('[Boxity]', err);
   }
+  try {
+    Boxity.showInterstitialAd?.();
+  } catch {}
   document.body.classList.add('in-death');
   sounds.playHeartbeat();
   setTimeout(() => {
@@ -3178,7 +3181,7 @@ window.addEventListener('keydown', (event) => {
   if (code === 'escape') {
     try {
       Boxity.reportEscape();
-      Boxity.showMenu(true);
+      Boxity.openMenu();
     } catch (err) {
       console.warn('[Boxity] escape', err);
     }
@@ -3293,11 +3296,13 @@ window.addEventListener('contextmenu', (event) => event.preventDefault());
 
 window.addEventListener('pagehide', () => {
   try {
+    Boxity.gameplayEnd?.();
     Boxity.gameplayStop();
   } catch {}
 });
 window.addEventListener('beforeunload', () => {
   try {
+    Boxity.gameplayEnd?.();
     Boxity.gameplayStop();
   } catch {}
 });
@@ -3563,6 +3568,9 @@ function startEngine() {
         vision.exitLock();
         keys.clear();
         attackHeld = false;
+        player.aiming = false;
+      } else if (!podiumOpen && !shopOpenKind && !player.dying) {
+        vision.requestLock();
       }
     });
   } catch (err) {
@@ -3574,8 +3582,16 @@ function startEngine() {
     console.warn('[Boxity] reset', err);
   }
   try {
-    Boxity.onEmote(() => {
-      vision.rig.playCelebrate(1200);
+    Boxity.onRespawnRequest(() => respawnPlayer());
+  } catch (err) {
+    console.warn('[Boxity] respawn', err);
+  }
+  try {
+    Boxity.onEmote((data) => {
+      const kind = typeof data === 'string' ? data : data?.emote ?? data?.name ?? data?.id ?? '';
+      const k = String(kind).toLowerCase();
+      if (k.includes('inspect') || k.includes('point')) vision.rig.playInspect(1400);
+      else vision.rig.playCelebrate(1400);
       sounds.playBell();
     });
   } catch (err) {
@@ -3583,10 +3599,7 @@ function startEngine() {
   }
   try {
     Boxity.onSettings((settings) => {
-      if (!settings) return;
-      if (settings.volume != null) sounds.setMasterVolume(settings.volume);
-      if (settings.music != null) sounds.setMusicVolume(settings.music);
-      if (settings.sensitivity != null) hooksSensitivity(settings.sensitivity);
+      applyPortalSettings(settings);
     });
   } catch (err) {
     console.warn('[Boxity] settings', err);
@@ -3638,6 +3651,53 @@ function startEngine() {
 
 function hooksSensitivity(value) {
   visionHooks.sensitivity = Math.max(0.2, Math.min(3, Number(value) || 1));
+}
+
+function applyPortalSettings(settings) {
+  if (!settings || typeof settings !== 'object') return;
+  const master = settings.master_volume ?? settings.masterVolume ?? settings.volume;
+  if (master != null) sounds.setMasterVolume(Number(master));
+  const music = settings.music_volume ?? settings.musicVolume ?? settings.music;
+  if (music != null) sounds.setMusicVolume(Number(music));
+  const sens = settings.camera_sensitivity ?? settings.cameraSensitivity ?? settings.sensitivity;
+  if (sens != null) hooksSensitivity(sens);
+  const quality = settings.graphics_quality ?? settings.graphicsQuality ?? settings.quality;
+  if (quality != null) applyGraphicsQuality(quality);
+}
+
+function applyGraphicsQuality(value) {
+  const q = String(value ?? 'high').toLowerCase();
+  const ratio = q.includes('low') || q === '0' ? 0.7 : q.includes('med') || q === '1' ? 1 : Math.min(window.devicePixelRatio || 1, 2);
+  try {
+    renderer.setPixelRatio(ratio);
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  } catch {}
+}
+
+const shopAdBtn = ui['shop-ad'];
+if (shopAdBtn) {
+  shopAdBtn.addEventListener('click', async () => {
+    if (shopAdBtn.disabled) return;
+    const old = shopAdBtn.textContent;
+    shopAdBtn.disabled = true;
+    shopAdBtn.textContent = '📺 Cargando anuncio...';
+    let rewarded = false;
+    try {
+      rewarded = await Boxity.showRewardedAd();
+    } catch {}
+    if (rewarded) {
+      profile.money += 250;
+      queueSave();
+      updateHotbar();
+      refreshHud();
+      sounds.playPurchase();
+      toast('📺 ¡+$250 por ver el anuncio!');
+    } else {
+      toast('❌ Anuncio no disponible ahora');
+    }
+    shopAdBtn.disabled = false;
+    shopAdBtn.textContent = old;
+  });
 }
 
 if (document.readyState === 'loading') {
