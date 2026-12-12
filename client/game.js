@@ -1672,7 +1672,12 @@ function killPlayer() {
     console.warn('[Boxity]', err);
   }
   try {
-    Boxity.showInterstitialAd?.();
+    if (!isAdCoolingDown()) {
+      pauseForAd();
+      Promise.resolve(Boxity.showInterstitialAd?.())
+        .catch(() => {})
+        .finally(() => resumeAfterAd());
+    }
   } catch {}
   document.body.classList.add('in-death');
   sounds.playHeartbeat();
@@ -3111,6 +3116,7 @@ function animate() {
   const now = performance.now();
   const dt = Math.min(0.1, (now - lastTime) / 1000);
   lastTime = now;
+  if (adPlaying) return;
   try {
     frameUpdate(dt, now);
     renderer.render(scene, camera);
@@ -3182,6 +3188,7 @@ window.addEventListener('keydown', (event) => {
     try {
       Boxity.reportEscape();
       Boxity.openMenu();
+      Boxity.gameplayStop();
     } catch (err) {
       console.warn('[Boxity] escape', err);
     }
@@ -3375,7 +3382,7 @@ function showTouchUi() {
 }
 
 function isSmallTouch() {
-  return 'ontouchstart' in window && (window.innerWidth <= 900 || navigator.maxTouchPoints > 1 && window.innerWidth <= 1280);
+  return 'ontouchstart' in window || (navigator.maxTouchPoints ?? 0) > 0;
 }
 
 if (isSmallTouch()) showTouchUi();
@@ -3569,7 +3576,9 @@ function startEngine() {
         keys.clear();
         attackHeld = false;
         player.aiming = false;
+        try { Boxity.gameplayStop(); } catch {}
       } else if (!podiumOpen && !shopOpenKind && !player.dying) {
+        try { Boxity.gameplayStart(); } catch {}
         vision.requestLock();
       }
     });
@@ -3674,10 +3683,40 @@ function applyGraphicsQuality(value) {
   } catch {}
 }
 
+// ---------- Anuncios: pausa del bucle + silencio de audio ----------
+const AD_COOLDOWN_MS = 60000;
+let adCooldownUntil = 0;
+let adPlaying = false;
+
+function pauseForAd() {
+  if (adPlaying) return;
+  adPlaying = true;
+  try { sounds.setAdMuted(true); } catch {}
+  try { Boxity.gameplayStop(); } catch {}
+  vision.exitLock();
+  keys.clear();
+  attackHeld = false;
+  player.aiming = false;
+}
+
+function resumeAfterAd() {
+  if (!adPlaying) return;
+  adPlaying = false;
+  adCooldownUntil = performance.now() + AD_COOLDOWN_MS;
+  try { sounds.setAdMuted(false); } catch {}
+  try { Boxity.gameplayStart(); } catch {}
+}
+
+function isAdCoolingDown() {
+  return performance.now() < adCooldownUntil;
+}
+
 const shopAdBtn = ui['shop-ad'];
 if (shopAdBtn) {
   shopAdBtn.addEventListener('click', async () => {
-    if (shopAdBtn.disabled) return;
+    if (shopAdBtn.disabled || isAdCoolingDown()) return;
+    if (adPlaying) return;
+    pauseForAd();
     const old = shopAdBtn.textContent;
     shopAdBtn.disabled = true;
     shopAdBtn.textContent = '📺 Cargando anuncio...';
@@ -3685,6 +3724,7 @@ if (shopAdBtn) {
     try {
       rewarded = await Boxity.showRewardedAd();
     } catch {}
+    resumeAfterAd();
     if (rewarded) {
       profile.money += 250;
       queueSave();

@@ -2,6 +2,7 @@ let ctx = null;
 let master = null;
 let musicGain = null;
 let muted = false;
+let adMuted = false;
 let masterVolume = 0.8;
 let musicVolume = 0.5;
 let rotorNodes = null;
@@ -66,9 +67,18 @@ function noise({ peak = 0.25, attack = 0.002, decay = 0.12, delay = 0, filterFre
   src.start(t0);
 }
 
+function applyGain() {
+  if (master) master.gain.value = (muted || adMuted) ? 0 : masterVolume;
+}
+
+export function setAdMuted(on) {
+  adMuted = Boolean(on);
+  applyGain();
+}
+
 export function setMasterVolume(volume) {
   masterVolume = Math.max(0, Math.min(1, Number(volume) || 0));
-  if (master) master.gain.value = muted ? 0 : masterVolume;
+  applyGain();
 }
 
 export function setMusicVolume(volume) {
@@ -78,7 +88,7 @@ export function setMusicVolume(volume) {
 
 export function toggleMuted() {
   muted = !muted;
-  if (master) master.gain.value = muted ? 0 : masterVolume;
+  applyGain();
   return muted;
 }
 

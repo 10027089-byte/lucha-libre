@@ -274,7 +274,6 @@ export async function init() {
     }
     try {
       await S.game?.loadingEnd?.();
-      S.game?.gameplayStart?.();
     } catch {}
     dispatchJoin();
     return player;
