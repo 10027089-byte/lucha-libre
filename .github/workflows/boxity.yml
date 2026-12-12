@@ -71,6 +71,14 @@ jobs:
           echo "::add-mask::$GIT_URL"
           echo "GIT_URL=$GIT_URL" >> "$GITHUB_ENV"
 
+      - name: Stamp build version into dist
+        run: |
+          set -euo pipefail
+          if [ -f client/dist/index.html ]; then
+            sed -i "s|</head>|<meta name=\"build-commit\" content=\"${GITHUB_SHA}\"/></head>|" client/dist/index.html
+            grep -q "build-commit" client/dist/index.html || echo "::warning::build-commit meta not stamped"
+          fi
+
       - name: Push clean snapshot to Boxity dev
         env:
           GIT_URL: ${{ env.GIT_URL }}
@@ -87,4 +95,4 @@ jobs:
             git commit -m "Snapshot to Boxity dev: $GITHUB_SHA"
           fi
           git push "$GIT_URL" HEAD:dev --force
-          echo "::notice::Snapshot pushed to Boxity dev (without .mcp.json)."
+          echo "::notice::Snapshot pushed to Boxity dev (without .mcp.json). GitHub commit: $GITHUB_SHA (the preview shows the Boxity-side snapshot commit hash, not the GitHub SHA; verify via <meta name=build-commit> in the page source)."

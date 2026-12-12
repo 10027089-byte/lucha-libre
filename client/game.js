@@ -1725,8 +1725,9 @@ function shoot() {
   vision.recoilKick(0.0045 + Math.random() * 0.003);
 
   const pellets = spec.pellets ?? 1;
-  const origin = camera.getWorldPosition(new THREE.Vector3());
-  const baseDir = camera.getWorldDirection(new THREE.Vector3());
+  const aim = getAimRay();
+  const origin = aim.origin;
+  const baseDir = aim.dir;
   const spreadMul = player.aiming ? 0.35 : 1;
   for (let p = 0; p < pellets; p++) {
     const dir = baseDir.clone();
@@ -1878,8 +1879,9 @@ function meleeAttack(now) {
   vision.rig.playMelee();
   sounds.playMelee(false);
   setTimeout(() => {
-    const origin = camera.getWorldPosition(new THREE.Vector3());
-    const dir = camera.getWorldDirection(new THREE.Vector3());
+    const aim = getAimRay();
+    const origin = aim.origin;
+    const dir = aim.dir;
     const spec = equipped.spec ?? WEAPON_BY_ID.fists;
     const range = (spec.range ?? 2.6) + 0.5;
     const ray = new THREE.Raycaster(origin, dir, 0.1, range);
@@ -1939,8 +1941,9 @@ function useExplosive() {
   player.useUntil = now + 700;
   profile.items[id] -= 1;
   vision.rig.playThrow(600);
-  const origin = camera.getWorldPosition(new THREE.Vector3());
-  const dir = camera.getWorldDirection(new THREE.Vector3());
+  const aim = getAimRay();
+  const origin = aim.origin;
+  const dir = aim.dir;
   const mesh = buildItemModel(id);
   mesh.position.copy(origin).addScaledVector(dir, 0.5);
   scene.add(mesh);
@@ -2447,7 +2450,7 @@ function updatePlayer(dt, now) {
     player.crouch = false;
   }
 
-  const moving = len > 0.1 || sliding || dashing ? (sprint ? 1 : 0.6) : 0;
+  const moving = len > 0.1 || sliding ? (sprint ? 1 : 0.6) : 0;
   vision.rig.setState({
     moving,
     sprinting: sprint && moving > 0,
@@ -2457,9 +2460,121 @@ function updatePlayer(dt, now) {
     dying: player.dying,
     slideTilt: sliding ? 1 : 0,
   });
-  camera.position.set(0, player.crouch || sliding ? CROUCH_EYE : EYE_HEIGHT, -0.22);
-
   if (attackHeld && equipped.kind === 'gun' && equipped.spec?.auto) shoot();
+}
+
+// ---------- Tercera persona sobre el hombro ----------
+let localBody = null;
+const localBodyParts = { legL: null, legR: null, armL: null, armR: null };
+let localWalkT = 0;
+const lastBodyPos = new THREE.Vector3();
+const camShoulder = { x: 0.65, z: 2.5 };
+
+async function buildLocalAvatar() {
+  if (localBody) playerRoot.remove(localBody);
+  let model = null;
+  try {
+    model = await Boxity.createCharacter(Boxity.getOutfit() ?? null);
+  } catch {}
+  if (!model || !model.isObject3D) {
+    model = makeBlockyAvatar(Boxity.getAppearance() ?? {}, localAvatarSpec?.proportions ?? {});
+  } else {
+    try {
+      applyProportionsHeight(model, localAvatarSpec?.proportions ?? {});
+    } catch {}
+  }
+  model.name = 'localAvatar';
+  model.traverse((o) => {
+    o.frustumCulled = false;
+    if (o.name === 'legL') localBodyParts.legL = o;
+    else if (o.name === 'legR') localBodyParts.legR = o;
+    else if (o.name === 'armL') localBodyParts.armL = o;
+    else if (o.name === 'armR') localBodyParts.armR = o;
+  });
+  playerRoot.add(model);
+  localBody = model;
+}
+
+function updateLocalBody(dt) {
+  if (!localBody) return;
+  const dxs = playerRoot.position.x - lastBodyPos.x;
+  const dzs = playerRoot.position.z - lastBodyPos.z;
+  const sp = Math.hypot(dxs, dzs) / Math.max(dt, 0.0001);
+  lastBodyPos.copy(playerRoot.position);
+  localBody.position.set(0, 0, 0);
+  localBody.rotation.y = (player.heli ? player.heli.yaw : vision.vision.yaw) + Math.PI;
+  localBody.scale.y = player.crouch ? 0.7 : 1;
+  if (player.heli) {
+    // sentado a bordo
+    if (localBodyParts.legL) localBodyParts.legL.rotation.x = 0.35;
+    if (localBodyParts.legR) localBodyParts.legR.rotation.x = 0.35;
+    if (localBodyParts.armL) localBodyParts.armL.rotation.x = -0.7;
+    if (localBodyParts.armR) localBodyParts.armR.rotation.x = -0.7;
+    return;
+  }
+  const walk = Math.min(1, sp / 5.2);
+  localWalkT += dt * (4 + walk * 9) * Math.max(0.2, walk);
+  const sw = Math.sin(localWalkT) * 0.55 * walk;
+  const lerpK = Math.min(1, dt * 10);
+  if (!player.grounded) {
+    if (localBodyParts.legL) localBodyParts.legL.rotation.x = THREE.MathUtils.lerp(localBodyParts.legL.rotation.x, -0.5, lerpK);
+    if (localBodyParts.legR) localBodyParts.legR.rotation.x = THREE.MathUtils.lerp(localBodyParts.legR.rotation.x, 0.35, lerpK);
+    if (localBodyParts.armL) localBodyParts.armL.rotation.x = THREE.MathUtils.lerp(localBodyParts.armL.rotation.x, player.aiming ? -1.3 : -0.9, lerpK);
+    if (localBodyParts.armR) localBodyParts.armR.rotation.x = THREE.MathUtils.lerp(localBodyParts.armR.rotation.x, player.aiming ? -1.3 : -0.9, lerpK);
+    return;
+  }
+  if (localBodyParts.legL) localBodyParts.legL.rotation.x = sw;
+  if (localBodyParts.legR) localBodyParts.legR.rotation.x = -sw;
+  const armTarget = player.aiming ? -1.3 : sw * 0.7;
+  if (localBodyParts.armL) localBodyParts.armL.rotation.x = THREE.MathUtils.lerp(localBodyParts.armL.rotation.x, player.aiming ? armTarget : -armTarget, lerpK);
+  if (localBodyParts.armR) localBodyParts.armR.rotation.x = THREE.MathUtils.lerp(localBodyParts.armR.rotation.x, armTarget, lerpK);
+}
+
+function updateThirdPersonCamera(dt) {
+  const yaw = vision.vision.yaw;
+  const cy = Math.cos(yaw);
+  const sy = Math.sin(yaw);
+  const lerpK = Math.min(1, dt * 10);
+  camShoulder.x += ((player.aiming ? 0.5 : 0.65) - camShoulder.x) * lerpK;
+  camShoulder.z += ((player.aiming ? 1.3 : 2.5) - camShoulder.z) * lerpK;
+  const eye = player.crouch ? CROUCH_EYE : EYE_HEIGHT;
+  const origin = new THREE.Vector3(playerRoot.position.x, playerRoot.position.y + eye, playerRoot.position.z);
+  const desired = new THREE.Vector3(
+    origin.x + camShoulder.x * cy + camShoulder.z * sy,
+    origin.y + 0.12,
+    origin.z - camShoulder.x * sy + camShoulder.z * cy
+  );
+  const dirv = desired.clone().sub(origin);
+  const dist = dirv.length();
+  dirv.normalize();
+  let d = dist;
+  try {
+    const ray = new THREE.Raycaster(origin, dirv, 0.2, dist);
+    const hits = ray.intersectObjects(scene.children, true).filter((h) => !isOwnRigPart(h.object) && !botFromObject(h.object) && heliFromObject(h.object) !== player.heli);
+    if (hits.length && hits[0].distance < dist) d = Math.max(0.45, hits[0].distance - 0.25);
+  } catch {}
+  camera.position.set(
+    origin.x + dirv.x * d - playerRoot.position.x,
+    origin.y + dirv.y * d - playerRoot.position.y,
+    origin.z + dirv.z * d - playerRoot.position.z
+  );
+}
+
+function getAimRay() {
+  const camPos = camera.getWorldPosition(new THREE.Vector3());
+  const camDir = camera.getWorldDirection(new THREE.Vector3());
+  let aimPoint = null;
+  try {
+    const probe = new THREE.Raycaster(camPos, camDir, 0.3, 300);
+    const hits = probe.intersectObjects(scene.children, true).filter((h) => !isOwnRigPart(h.object) && heliFromObject(h.object) !== player.heli);
+    if (hits.length) aimPoint = hits[0].point;
+  } catch {}
+  if (!aimPoint) aimPoint = camPos.clone().addScaledVector(camDir, 250);
+  const origin = playerRoot.position.clone().add(new THREE.Vector3(0, player.crouch ? CROUCH_EYE : EYE_HEIGHT, 0));
+  const dir = aimPoint.clone().sub(origin);
+  if (dir.lengthSq() < 0.001) dir.copy(camDir);
+  dir.normalize();
+  return { origin, dir };
 }
 
 function botEnemies(bot) {
@@ -3060,6 +3175,8 @@ function frameUpdate(dt, now) {
   updateDoors(dt);
   updateEffects(dt, now);
   updateRemotes(dt);
+  updateLocalBody(dt);
+  updateThirdPersonCamera(dt);
   updateInteract();
   vision.update(dt, now);
 
@@ -3104,9 +3221,9 @@ function frameUpdate(dt, now) {
   }
 
   if (camera.parent !== playerRoot) playerRoot.add(camera);
-  if (!Number.isFinite(camera.position.x + camera.position.y + camera.position.z)) camera.position.set(0, EYE_HEIGHT, -0.22);
+  if (!Number.isFinite(camera.position.x + camera.position.y + camera.position.z)) camera.position.set(0, EYE_HEIGHT, 2.5);
   camera.rotation.z = 0;
-  vision.rig.rig.visible = true;
+  vision.rig.rig.visible = false;
 }
 
 let lastTime = performance.now();
@@ -3480,6 +3597,11 @@ function startEngine() {
     sounds.resumeAudio();
   } catch (err) {
     console.warn('[sounds]', err);
+  }
+  try {
+    buildLocalAvatar();
+  } catch (err) {
+    console.warn('[avatar] local', err);
   }
   try {
     Boxity.gameplayStart();
