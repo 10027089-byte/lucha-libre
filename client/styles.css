@@ -123,3 +123,11 @@ body.in-death::after { content: ''; position: fixed; inset: 0; z-index: 40; poin
 @media (pointer: coarse), (max-width: 720px) {
   #minimap { top: 100px; right: 8px; width: 112px; height: 112px; }
 }
+
+.mode-btn { padding: 9px 15px; border: 1px solid #ffffff55; border-radius: 10px; background: #16263ce8; font-weight: 700; font-size: .78rem; letter-spacing: .01em; }
+.mode-btn:hover { background: #3d6bd6; border-color: #8cf5ff; }
+.shop-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 0; border-top: 1px solid #ffffff20; font-size: .78rem; }
+.shop-row:first-child { border-top: none; }
+.shop-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.shop-info span { font-size: .66rem; color: #9ca3af; }
+.small-button:disabled, .catalog-item button:disabled { opacity: .45; cursor: default; }

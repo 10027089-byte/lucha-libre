@@ -158,6 +158,12 @@ function makeLabelSprite(text, colorCss) {
   return sprite;
 }
 
+const LOBBY_SHOPS = [
+  { x: -50, z: 7.5, color: 0xb3402f, sign: 'ARMAS', label: '🔫 Tienda de Armas [F]', kind: 'weapons' },
+  { x: -36, z: 8.5, color: 0x3d6bd6, sign: 'EQUIPAMIENTO', label: '🎒 Tienda de Equipamiento [F]', kind: 'gear' },
+  { x: -23.5, z: 7.5, color: 0x3da66b, sign: 'MEJORAS', label: '⚙️ Tienda de Mejoras [F]', kind: 'perks' },
+];
+
 function buildLobby() {
   solid(40, 1, 26, 0x9aa2ad, -38, LOBBY_Y - 0.5, 0);
   solid(40, 0.35, 0.5, 0xd7dce3, -38, LOBBY_Y + 0.1, -12.9);
@@ -203,6 +209,15 @@ function buildLobby() {
   tower.position.set(-38, LOBBY_Y + 3.25, -4.5);
   scene.add(tower);
   addColliderBox(new THREE.Vector3(-38.7, LOBBY_Y, -5.2), new THREE.Vector3(-37.3, LOBBY_Y + 6.5, -3.8));
+
+  for (const st of LOBBY_SHOPS) {
+    solid(3, 1.1, 1.2, 0x7a5c33, st.x, LOBBY_Y + 0.55, st.z);
+    solid(3, 2.4, 0.25, st.color, st.x, LOBBY_Y + 1.7, st.z + 0.85);
+    solid(3.6, 0.15, 1.9, st.color, st.x, LOBBY_Y + 2.95, st.z + 0.2, { collide: false });
+    const sign = makeLabelSprite(st.sign + ' [F]', '#ffd24b');
+    sign.position.set(st.x, LOBBY_Y + 3.8, st.z);
+    scene.add(sign);
+  }
 }
 
 const doorObjs = [];
@@ -498,10 +513,18 @@ const profile = {
   rebirths: 0,
   owned: { melee: ['knife', 'fists'], gun1: ['pistol'], gun2: ['ak27'], explosive: ['grenade'], heal: ['medkit'] },
   ammo: {},
-  items: { grenade: 3, dynamite: 0, molotov: 0, c4: 0, bandage: 0, medkit: 2 },
+  items: { grenade: 0, dynamite: 0, molotov: 0, c4: 0, bandage: 0, medkit: 2 },
   abilities: {},
   abilityLevels: {},
+  perks: { fastReload: false, lightSprint: false, vest: false },
+  bombUnlock: false,
 };
+
+const PERKS = [
+  { id: 'fastReload', name: '⚡ Recarga Rápida', desc: 'Recargas un 35% más rápido.', price: 300 },
+  { id: 'lightSprint', name: '🏃 Sprint Ligero', desc: 'Corres un 12% más rápido.', price: 250 },
+  { id: 'vest', name: '🦺 Chaleco Antibalas', desc: '+25 HP de vida máxima.', price: 400 },
+];
 let saveTimer = 0;
 function queueSave() {
   saveTimer = 1.2;
@@ -517,6 +540,8 @@ function doSave() {
       items: profile.items,
       abilities: profile.abilities,
       abilityLevels: profile.abilityLevels,
+      perks: profile.perks,
+      bombUnlock: profile.bombUnlock,
     });
   } catch (err) {
     console.warn('[Boxity] save', err);
@@ -853,6 +878,10 @@ function deployToHelicopters() {
   player.hp = player.maxHp;
   player.parachuteOpen = false;
   player.vel.set(0, 0, 0);
+  profile.items.grenade = profile.bombUnlock ? (ITEM_BY_ID.grenade?.stack ?? 3) : 0;
+  profile.items.medkit = ITEM_BY_ID.medkit?.stack ?? 2;
+  player.activeItem.explosive = 'grenade';
+  player.activeItem.heal = 'medkit';
   const heliPos = mode === 'teams' ? (player.team === 'blue' ? BLUE_PLANE : RED_PLANE) : FFA_PLANE;
   playerRoot.position.copy(heliPos).add(new THREE.Vector3(0, 0.3, 1.5));
   vision.vision.yaw = Math.PI;
@@ -915,22 +944,34 @@ function simulateSixPlayers() {
   startDeployCountdown();
 }
 
-if (ui.modeFfa) ui.modeFfa.addEventListener('click', () => {
-  mode = 'ffa';
-  toast('⚔️ Todos contra Todos');
-  for (const bot of bots) bot.team = null;
-});
-if (ui.modeTeams) ui.modeTeams.addEventListener('click', () => {
-  mode = 'teams';
-  toast('🔴🔵 Equipos: Rojo vs Azul');
-  bots.forEach((bot, i) => { bot.team = i % 2 === 0 ? 'blue' : 'red'; });
-  player.team = 'red';
-});
+function ensureBots() {
+  const target = Math.max(0, Math.min(15, 16 - 1 - remotes.size));
+  while (bots.length < target) addBot(null, mode === 'teams' ? (bots.length % 2 === 0 ? 'blue' : 'red') : null);
+}
+
+function chooseMode(m) {
+  mode = m;
+  if (m === 'teams') {
+    player.team = 'red';
+    bots.forEach((bot, i) => { bot.team = i % 2 === 0 ? 'blue' : 'red'; });
+    toast('🔴🔵 TEAM VS TEAM: 2 aviones de bando');
+  } else {
+    for (const bot of bots) bot.team = null;
+    toast('⚔️ TODOS CONTRA TODOS: avión central');
+  }
+  ensureBots();
+  if (ui.modePanel) ui.modePanel.hidden = true;
+  deployToHelicopters();
+}
+
+if (ui.modeFfa) ui.modeFfa.addEventListener('click', () => chooseMode('ffa'));
+if (ui.modeTeams) ui.modeTeams.addEventListener('click', () => chooseMode('teams'));
 if (ui.simulateSix) ui.simulateSix.addEventListener('click', simulateSixPlayers);
 
 let activeAbility = null;
 function damagePlayer(amount, fromPos = null) {
   if (player.dying || player.hp <= 0) return;
+  if (player.zone === 'plane') return;
   let dmg = amount;
   if (activeAbility && activeAbility.id === 'armor' && performance.now() < activeAbility.until) dmg *= 0.5;
   player.hp = Math.max(0, player.hp - dmg);
@@ -1106,16 +1147,17 @@ function reload() {
   if (now < player.reloadUntil) return;
   const ammo = ammoState(spec.id);
   if (!ammo || ammo.reserve <= 0 || ammo.mag >= spec.mag) return;
-  player.reloadUntil = now + 1700;
+  const rt = profile.perks.fastReload ? 1100 : 1700;
+  player.reloadUntil = now + rt;
   sounds.playReload();
-  vision.rig.playReload(1700);
+  vision.rig.playReload(rt);
   setTimeout(() => {
     const take = Math.min(spec.mag - ammo.mag, ammo.reserve);
     ammo.mag += take;
     ammo.reserve -= take;
     updateHotbar();
     queueSave();
-  }, 1500);
+  }, rt - 200);
 }
 
 const projectiles = [];
@@ -1211,7 +1253,7 @@ function useAbility() {
   if (ui.ability) ui.ability.textContent = '⚡ [F] ' + spec.name;
 }
 
-const interactables = [];
+const interactables = LOBBY_SHOPS.map((st) => ({ x: st.x, y: LOBBY_Y, z: st.z, r: 2.8, label: st.label, kind: st.kind }));
 
 let nearInteract = null;
 function updateInteract() {
@@ -1270,8 +1312,8 @@ function statusText() {
 function openShop(kind) {
   shopOpenKind = kind;
   if (ui.shopModal) ui.shopModal.hidden = false;
-  if (ui.shopTitle) ui.shopTitle.textContent = kind === 'weapons' ? '🔫 Armería' : '🎒 Tienda de Equipamientos';
-  shopTab = kind === 'weapons' ? 'gun1' : 'explosive';
+  if (ui.shopTitle) ui.shopTitle.textContent = kind === 'weapons' ? '🔫 Tienda de Armas' : kind === 'gear' ? '🎒 Tienda de Equipamiento' : '⚙️ Tienda de Mejoras';
+  shopTab = kind === 'weapons' ? 'gun1' : kind === 'gear' ? 'explosive' : 'perks';
   renderShop();
   vision.exitLock();
   keys.clear();
@@ -1293,7 +1335,9 @@ function renderShop() {
   list.innerHTML = '';
   const tabDefs = shopOpenKind === 'weapons'
     ? [['melee', '👊 Lucha'], ['gun1', '🔫 Pistolas'], ['gun2', '🔥 Armas'], ['ammo', '🧰 Munición']]
-    : [['explosive', '💣 Bombas'], ['heal', '🏥 Curaciones']];
+    : shopOpenKind === 'gear'
+      ? [['explosive', '💣 Bombas'], ['heal', '🏥 Curaciones']]
+      : [['perks', '⚙️ Mejoras']];
   for (const [key, label] of tabDefs) {
     const btn = document.createElement('button');
     btn.className = 'shop-tab' + (shopTab === key ? ' active' : '');
@@ -1306,7 +1350,9 @@ function renderShop() {
   }
 
   const entries = [];
-  if (shopOpenKind === 'weapons') {
+  if (shopOpenKind === 'perks') {
+    for (const p of PERKS) entries.push({ kind: 'perk', id: p.id, label: p.name, price: p.price, spec: p });
+  } else if (shopOpenKind === 'weapons') {
     if (shopTab === 'ammo') {
       entries.push(
         { kind: 'ammoBuy', id: 'pistol', label: 'Caja Balas de Pistola (+90)', price: 40 },
@@ -1320,6 +1366,9 @@ function renderShop() {
       }
     }
   } else {
+    if (shopOpenKind === 'gear' && shopTab === 'explosive' && !profile.bombUnlock) {
+      entries.push({ kind: 'bombUnlock', id: 'bombs', label: '💣 Desbloquear Bombas (permanente)', price: 150, spec: { desc: 'Reapareces siempre con bombas recargadas gratis.' } });
+    }
     for (const item of ITEMS.filter((x) => x.slot === shopTab)) {
       entries.push({ kind: 'item', id: item.id, label: item.name, price: item.price, spec: item });
     }
@@ -1342,6 +1391,7 @@ function renderShop() {
     const buy = document.createElement('button');
     buy.className = 'small-button';
     const alreadyOwned = entry.kind === 'weapon' && profile.owned[entry.spec.slot]?.includes(entry.id);
+    const alreadyBought = (entry.kind === 'perk' && profile.perks[entry.id]) || (entry.kind === 'bombUnlock' && profile.bombUnlock);
     if (alreadyOwned) {
       buy.textContent = 'Equipar';
       buy.addEventListener('click', () => {
@@ -1352,6 +1402,9 @@ function renderShop() {
         equipCurrent();
         closeShop();
       });
+    } else if (alreadyBought) {
+      buy.textContent = '✓ Comprado';
+      buy.disabled = true;
     } else {
       buy.textContent = '$' + entry.price;
       buy.disabled = profile.money < entry.price;
@@ -1378,6 +1431,18 @@ function buyEntry(entry) {
     profile.items[entry.id] = Math.min(entry.spec.stack ?? 3, (profile.items[entry.id] ?? 0) + 1);
     if (!profile.owned[entry.spec.slot].includes(entry.id)) profile.owned[entry.spec.slot].push(entry.id);
     toast('🎒 ' + entry.label + ' x' + profile.items[entry.id]);
+  } else if (entry.kind === 'perk') {
+    profile.perks[entry.id] = true;
+    if (entry.id === 'vest') {
+      player.maxHp = 125;
+      player.hp = Math.min(player.maxHp, player.hp + 25);
+    }
+    toast('⚙️ Perk activado: ' + entry.label);
+  } else if (entry.kind === 'bombUnlock') {
+    profile.bombUnlock = true;
+    profile.items.grenade = ITEM_BY_ID.grenade?.stack ?? 3;
+    if (!profile.owned.explosive.includes('grenade')) profile.owned.explosive.push('grenade');
+    toast('💣 ¡Bombas desbloqueadas para siempre! Reapareces con ellas recargadas.');
   } else if (entry.kind === 'ammoBuy') {
     const ammo = ammoState(entry.id);
     if (ammo) ammo.reserve = Math.max(120, ammo.reserve + (entry.id === 'ak27' ? 120 : entry.id === 'sniper' ? 40 : entry.id === 'shotgun' ? 60 : 90));
@@ -1533,7 +1598,7 @@ function updatePlayer(dt, now) {
   const sliding = now < mov.slideUntil;
   const dashing = now < mov.dashUntil;
   player.sliding = sliding;
-  let speed = (player.crouch ? 2.6 : sprint ? 8.4 : 5.2) * (activeAbility?.id === 'speed' && now < activeAbility.until ? 1.5 : 1);
+  let speed = (player.crouch ? 2.6 : sprint ? (profile.perks.lightSprint ? 9.4 : 8.4) : 5.2) * (activeAbility?.id === 'speed' && now < activeAbility.until ? 1.5 : 1);
   if (sliding) speed = SLIDE_SPEED;
   if (player.aiming) speed *= 0.6;
 
@@ -1969,7 +2034,8 @@ window.addEventListener('keydown', (event) => {
       }
       break;
     case 'keyf':
-      toggleDoor();
+      if (nearInteract && nearInteract.kind !== 'door' && nearInteract.kind !== 'jump') openShop(nearInteract.kind);
+      else toggleDoor();
       break;
     case 'keyr':
       reload();
@@ -2315,6 +2381,10 @@ function startEngine() {
       Object.assign(profile.ammo, saved.ammo ?? {});
       Object.assign(profile.abilities, saved.abilities ?? {});
       Object.assign(profile.abilityLevels, saved.abilityLevels ?? {});
+      Object.assign(profile.perks, saved.perks ?? {});
+      profile.bombUnlock = Boolean(saved.bombUnlock);
+      if (!profile.bombUnlock) profile.items.grenade = 0;
+      if (profile.perks.vest) player.maxHp = 125;
       for (const gunId of Object.keys(profile.ammo)) {
         const st = profile.ammo[gunId];
         if (st) st.reserve = Math.max(120, Number(st.reserve) || 0);

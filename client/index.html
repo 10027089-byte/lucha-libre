@@ -11,8 +11,43 @@
       <canvas id="world" aria-label="Plataforma Lobby"></canvas>
       <section id="hud" aria-live="polite">
         <div id="room-status">🎥 Haz clic para capturar el mouse · WASD moverse · Shift correr · Espacio saltar</div>
+        <div class="topline" id="hud-top">
+          <strong id="money">$0</strong>
+          <span>❤️ <b id="health">100 / 100</b></span>
+          <span id="ammo">—</span>
+          <span id="weapon-label">Puños</span>
+          <span id="room-count">👥 1/16</span>
+          <span id="zone">Lobby del Cielo</span>
+          <span id="round-clock" hidden></span>
+          <span id="team-score" hidden></span>
+        </div>
       </section>
+      <canvas id="minimap" width="150" height="150"></canvas>
       <div id="crosshair"><span></span><span></span><span></span><span></span></div>
+      <div id="hotbar">
+        <div class="hotbar-slot" data-slot="gun2"><span class="slot-key">1</span><span class="slot-icon">🔥</span><span class="slot-count"></span></div>
+        <div class="hotbar-slot" data-slot="gun1"><span class="slot-key">2</span><span class="slot-icon">🔫</span><span class="slot-count"></span></div>
+        <div class="hotbar-slot" data-slot="melee"><span class="slot-key">3</span><span class="slot-icon">🔪</span><span class="slot-count"></span></div>
+        <div class="hotbar-slot" data-slot="heal"><span class="slot-key">4</span><span class="slot-icon">🏥</span><span class="slot-count"></span></div>
+        <div class="hotbar-slot" data-slot="explosive"><span class="slot-key">5</span><span class="slot-icon">💣</span><span class="slot-count"></span></div>
+      </div>
+      <div id="mode-panel">
+        <button id="mode-ffa" class="mode-btn">⚔️ TODOS CONTRA TODOS</button>
+        <button id="mode-teams" class="mode-btn">🟥🟦 TEAM VS TEAM</button>
+      </div>
+      <div id="shop-modal" class="modal" hidden>
+        <div class="modal-card">
+          <header>
+            <h2 id="shop-title">Tienda</h2>
+            <button id="shop-close" class="small-button">✕</button>
+          </header>
+          <div id="shop-tabs"></div>
+          <div id="shop-items"></div>
+        </div>
+      </div>
+      <div id="deploy-countdown" hidden></div>
+      <div id="damage-vignette"></div>
+      <div id="damage-indicator"></div>
       <div id="toast" role="status"></div>
     </main>
     <script src="https://sdk.bloxity.io/v1/legion-sdk.min.js"></script>
