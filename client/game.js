@@ -5,7 +5,7 @@ import { ITEMS, ITEM_BY_ID, buildItemModel } from './items.js';
 import { ABILITY_BY_ID, abilityDuration, upgradeCost, MAX_LEVEL } from './abilities.js';
 import * as sounds from './sounds.js';
 import { createVision } from './vision.js';
-import { createMovimientos, trySlide, tryDash, SLIDE_SPEED, DASH_SPEED } from './movimientos.js';
+import { createMovimientos, trySlide, SLIDE_SPEED } from './movimientos.js';
 import * as Boxity from './boxity.js';
 import './styles.css';
 
@@ -2407,7 +2407,6 @@ function updatePlayer(dt, now) {
   }
 
   const sliding = now < mov.slideUntil;
-  const dashing = now < mov.dashUntil;
   player.sliding = sliding;
   let speed = (player.crouch ? 2.6 : sprint ? (profile.perks.lightSprint ? 9.4 : 8.4) : 5.2) * (activeAbility?.id === 'speed' && now < activeAbility.until ? 1.5 : 1);
   if (sliding) speed = SLIDE_SPEED;
@@ -2415,8 +2414,8 @@ function updatePlayer(dt, now) {
 
   const sin = Math.sin(vision.vision.yaw);
   const cos = Math.cos(vision.vision.yaw);
-  const dx = (moveX * cos + moveZ * sin) * speed * dt + (dashing ? mov.dashDir.x * DASH_SPEED * dt : 0);
-  const dz = (moveZ * cos - moveX * sin) * speed * dt + (dashing ? mov.dashDir.z * DASH_SPEED * dt : 0);
+  const dx = (moveX * cos + moveZ * sin) * speed * dt;
+  const dz = (moveZ * cos - moveX * sin) * speed * dt;
 
   const wasGrounded = player.grounded;
   const fallSpeed = player.vel.y;
@@ -3162,26 +3161,6 @@ function doSlide(now = performance.now()) {
   }
 }
 
-function doDash(now = performance.now()) {
-  if (!canControl()) return;
-  let mx = 0;
-  let mz = 0;
-  if (keys.has('keyw')) mz -= 1;
-  if (keys.has('keys')) mz += 1;
-  if (keys.has('keya')) mx -= 1;
-  if (keys.has('keyd')) mx += 1;
-  if (!mx && !mz) mz = -1;
-  const yaw = vision.vision.yaw;
-  const s = Math.sin(yaw);
-  const c = Math.cos(yaw);
-  const dx = mx * c + mz * s;
-  const dz = mz * c - mx * s;
-  if (tryDash(mov, now, dx, dz)) {
-    sounds.playDash();
-    vision.rig.playDash(300);
-  }
-}
-
 window.addEventListener('keydown', (event) => {
   const code = event.code.toLowerCase();
   if (code === 'escape') {
@@ -3239,9 +3218,6 @@ window.addEventListener('keydown', (event) => {
       break;
     case 'keyc':
       doSlide();
-      break;
-    case 'keyv':
-      doDash();
       break;
     case 'keyt':
       vision.rig.playInspect(1800);
@@ -3342,7 +3318,6 @@ if (ui.quickBar) {
       event.stopPropagation();
       const action = btn.dataset.action;
       if (action === 'slide') doSlide();
-      else if (action === 'dash') doDash();
       else if (action === 'aim') player.aiming = !player.aiming;
       else if (action === 'reload') reload();
       else if (action === 'ability') useAbility();
@@ -3467,7 +3442,6 @@ if (fightPad) {
       else if (action === 'aim') player.aiming = !player.aiming;
       else if (action === 'reload') reload();
       else if (action === 'slide') doSlide();
-      else if (action === 'dash') doDash();
       else if (action === 'ability') useAbility();
       else if (action === 'slot') cycleSlot(player.activeSlot);
       else if (action === 'parachute') player.parachuteOpen = true;
