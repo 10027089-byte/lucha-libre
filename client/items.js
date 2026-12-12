@@ -4,7 +4,7 @@ export const ITEMS = [
   { id: 'grenade', name: '🧨 Granada', slot: 'explosive', price: 180, desc: 'Explota a los 2.5s con daño en área.', stack: 3 },
   { id: 'dynamite', name: '💣 Dinamita', slot: 'explosive', price: 250, desc: 'Se planta en el suelo y explota a los 3s.', stack: 3 },
   { id: 'molotov', name: '🔥 Molotov', slot: 'explosive', price: 300, desc: 'Zona de fuego durante 5s.', stack: 2 },
-  { id: 'c4', name: '📡 C4', slot: 'explosive', price: 450, desc: 'Se pega y detonas con [Q] o [4].', stack: 2 },
+  { id: 'c4', name: '📡 C4', slot: 'explosive', price: 450, desc: 'Se pega y detonas con [B] o [4].', stack: 2 },
   { id: 'bandage', name: '🩹 Vendas', slot: 'heal', price: 80, desc: '+25% de HP al usar.', stack: 4 },
   { id: 'medkit', name: '🏥 Botiquín', slot: 'heal', price: 200, desc: '+60% de HP al usar.', stack: 2 },
 ];

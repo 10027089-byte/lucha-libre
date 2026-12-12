@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import * as BufferGeometryUtils from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { WEAPONS, WEAPON_BY_ID, SLOT_LABELS, buildWeaponModel } from './weapons.js';
 import { ITEMS, ITEM_BY_ID, buildItemModel } from './items.js';
 import { ABILITY_BY_ID, abilityDuration, upgradeCost, MAX_LEVEL } from './abilities.js';
@@ -71,6 +72,40 @@ function addColliderMesh(mesh) {
   colliders.push({ min: box.min.clone(), max: box.max.clone() });
 }
 
+function addPieceCollider(w, h, d, x, y, z) {
+  colliders.push({
+    min: new THREE.Vector3(x - w / 2, y - h / 2, z - d / 2),
+    max: new THREE.Vector3(x + w / 2, y + h / 2, z + d / 2),
+  });
+}
+
+function makePieceBuilder() {
+  const geos = [];
+  return {
+    add(w, h, d, x, y, z, rotY = 0, rotZ = 0) {
+      const g = new THREE.BoxGeometry(w, h, d);
+      if (rotZ) g.rotateZ(rotZ);
+      if (rotY) g.rotateY(rotY);
+      g.translate(x, y, z);
+      geos.push(g);
+    },
+    addCyl(rt, rb, h, x, y, z, seg = 10) {
+      const g = new THREE.CylinderGeometry(rt, rb, h, seg);
+      g.translate(x, y, z);
+      geos.push(g);
+    },
+    count() { return geos.length; },
+    flush(color, { metalness = 0.1, emissive = 0x000000, emissiveIntensity = 1, rough = 0.85 } = {}) {
+      if (!geos.length) return null;
+      const merged = BufferGeometryUtils.mergeGeometries(geos, false);
+      geos.length = 0;
+      const mesh = new THREE.Mesh(merged, new THREE.MeshStandardMaterial({ color, roughness: rough, metalness, emissive, emissiveIntensity }));
+      scene.add(mesh);
+      return mesh;
+    },
+  };
+}
+
 function solid(w, h, d, color, x, y, z, { collide = true, rotY = 0 } = {}) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color, roughness: 0.85 }));
   mesh.position.set(x, y, z);
@@ -82,43 +117,87 @@ function solid(w, h, d, color, x, y, z, { collide = true, rotY = 0 } = {}) {
 
 function makeHeli(group, x, y, z, colorBody) {
   const body = new THREE.Group();
-  const mat = new THREE.MeshStandardMaterial({ color: colorBody, roughness: 0.5, metalness: 0.4 });
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(5, 3.4, 7), mat);
-  cabin.position.y = 1.7;
-  body.add(cabin);
-  const glass = new THREE.Mesh(new THREE.BoxGeometry(4.2, 1.6, 2.4), new THREE.MeshStandardMaterial({ color: 0x9fd8ef, roughness: 0.1, metalness: 0.6, transparent: true, opacity: 0.55 }));
-  glass.position.set(0, 2.2, -2.6);
-  body.add(glass);
-  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.7, 5), mat);
-  tail.position.set(0, 2.4, 5.4);
-  body.add(tail);
-  const fin = new THREE.Mesh(new THREE.BoxGeometry(0.25, 1.8, 1), mat);
-  fin.position.set(0, 3.4, 7.4);
-  body.add(fin);
-  const rotorHub = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.5, 10), new THREE.MeshStandardMaterial({ color: 0x2c2f34 }));
-  rotorHub.position.y = 3.7;
-  body.add(rotorHub);
-  const rotor = new THREE.Group();
-  for (let i = 0; i < 4; i++) {
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(9, 0.08, 0.42), new THREE.MeshStandardMaterial({ color: 0x24272c }));
-    blade.rotation.y = (i / 4) * Math.PI * 2;
-    rotor.add(blade);
-  }
-  rotor.position.y = 3.95;
-  body.add(rotor);
-  const tailRotor = new THREE.Group();
-  for (let i = 0; i < 2; i++) {
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.2, 0.24), new THREE.MeshStandardMaterial({ color: 0x24272c }));
-    blade.rotation.x = (i / 2) * Math.PI;
-    tailRotor.add(blade);
-  }
-  tailRotor.position.set(0.5, 3.4, 7.4);
-  body.add(tailRotor);
+  const hull = [];
+  const dark = [];
+  const trim = [];
+  const addB = (arr, w, h, d, px, py, pz, ry = 0) => { const g = new THREE.BoxGeometry(w, h, d); if (ry) g.rotateY(ry); g.translate(px, py, pz); arr.push(g); };
+  const addC = (arr, rt, rb, h, px, py, pz, seg = 10) => { const g = new THREE.CylinderGeometry(rt, rb, h, seg); g.translate(px, py, pz); arr.push(g); };
+  // --- fuselaje (cabina, vientre, morro, techo, cola, aleta, estabilizador) ---
+  addB(hull, 5, 2.2, 7, 0, 2.1, 0);
+  addB(hull, 4.6, 1.2, 6.4, 0, 0.9, 0);
+  addB(hull, 3.6, 1.5, 1.7, 0, 1.95, -4.05);
+  addB(hull, 4.9, 0.28, 7.1, 0, 3.32, 0);
+  addB(hull, 0.7, 0.7, 5, 0, 2.4, 5.4);
+  addB(hull, 0.22, 1.9, 1, 0, 3.45, 7.4);
+  addB(hull, 3.2, 0.14, 0.55, 0, 2.95, 6.9);
+  addB(hull, 0.5, 0.4, 1.2, 0, 0.75, 3.6);
+  // --- marcos de puertas y ventanas laterales ---
   for (const sx of [-1, 1]) {
-    const skid = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 5.4), new THREE.MeshStandardMaterial({ color: 0x3a3f46 }));
-    skid.position.set(sx * 1.6, 0.1, 0);
-    body.add(skid);
+    addB(dark, 0.1, 1.4, 0.1, sx * 2.48, 1.6, -1.2);
+    addB(dark, 0.1, 1.4, 0.1, sx * 2.48, 1.6, 1.6);
+    addB(dark, 0.1, 0.1, 2.9, sx * 2.48, 2.25, 0.2);
+    addB(dark, 0.1, 0.1, 2.9, sx * 2.48, 0.95, 0.2);
+    addB(dark, 0.7, 0.08, 0.5, sx * 2.2, 0.06, -1.9);
   }
+  // --- cristales ---
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x9fd8ef, roughness: 0.1, metalness: 0.6, transparent: true, opacity: 0.5 });
+  const windshield = new THREE.Mesh(new THREE.BoxGeometry(4.1, 1.5, 0.12), glassMat);
+  windshield.position.set(0, 2.35, -3.15);
+  windshield.rotation.x = -0.28;
+  body.add(windshield);
+  for (const sx of [-1, 1]) {
+    const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.1, 2.7), glassMat);
+    sideGlass.position.set(sx * 2.5, 1.62, 0.2);
+    body.add(sideGlass);
+  }
+  const topGlass = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.08, 1.4), glassMat);
+  topGlass.position.set(0, 3.28, -2.3);
+  body.add(topGlass);
+  // --- asientos (piloto + 3 pasajeros) ---
+  for (const [sx, sz] of [[-0.95, -1.7], [0.95, -1.7], [-0.95, 0.9], [0.95, 0.9]]) {
+    addB(dark, 0.85, 0.14, 0.85, sx, 1.05, sz);
+    addB(dark, 0.85, 0.75, 0.14, sx, 1.5, sz + 0.38);
+  }
+  addB(dark, 3.4, 0.1, 3.4, 0, 0.55, -0.4);
+  // --- patines ---
+  for (const sx of [-1, 1]) {
+    addB(dark, 0.22, 0.22, 5.6, sx * 1.7, 0.1, 0.2);
+    addB(dark, 0.14, 0.85, 0.14, sx * 1.7, 0.6, -1.6);
+    addB(dark, 0.14, 0.85, 0.14, sx * 1.7, 0.6, 1.8);
+  }
+  // --- mastil y rotor principal (4 aspas fusionadas) ---
+  addC(dark, 0.16, 0.2, 0.7, 0, 3.65, 0, 8);
+  addC(dark, 0.42, 0.42, 0.22, 0, 3.98, 0, 12);
+  const rotorGeos = [];
+  for (let i = 0; i < 4; i++) {
+    const g = new THREE.BoxGeometry(9.4, 0.09, 0.46);
+    g.rotateY((i / 4) * Math.PI * 2);
+    rotorGeos.push(g);
+  }
+  const rotor = new THREE.Mesh(BufferGeometryUtils.mergeGeometries(rotorGeos, false), new THREE.MeshStandardMaterial({ color: 0x24272c, roughness: 0.6 }));
+  rotor.position.y = 4.12;
+  body.add(rotor);
+  // --- rotor de cola (3 aspas fusionadas) ---
+  const tailGeos = [];
+  for (let i = 0; i < 3; i++) {
+    const g = new THREE.BoxGeometry(0.07, 2.3, 0.26);
+    g.rotateX((i / 3) * Math.PI);
+    tailGeos.push(g);
+  }
+  const tailRotor = new THREE.Mesh(BufferGeometryUtils.mergeGeometries(tailGeos, false), new THREE.MeshStandardMaterial({ color: 0x24272c, roughness: 0.6 }));
+  tailRotor.position.set(0.52, 3.45, 7.4);
+  body.add(tailRotor);
+  // --- antena, foco y escapes ---
+  addB(trim, 0.05, 1.1, 0.05, 0.8, 4.3, 2.2);
+  addC(trim, 0.16, 0.2, 0.24, 0, 0.45, -4.3, 10);
+  for (const sx of [-1, 1]) addC(dark, 0.14, 0.14, 1.0, sx * 1.6, 0.95, 3.4, 8);
+  const hullMesh = new THREE.Mesh(BufferGeometryUtils.mergeGeometries(hull, false), new THREE.MeshStandardMaterial({ color: colorBody, roughness: 0.5, metalness: 0.4 }));
+  const darkMesh = new THREE.Mesh(BufferGeometryUtils.mergeGeometries(dark, false), new THREE.MeshStandardMaterial({ color: 0x2c3138, roughness: 0.65, metalness: 0.3 }));
+  const trimMesh = new THREE.Mesh(BufferGeometryUtils.mergeGeometries(trim, false), new THREE.MeshStandardMaterial({ color: 0xd8d3c4, roughness: 0.7 }));
+  body.add(hullMesh, darkMesh, trimMesh);
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), new THREE.MeshStandardMaterial({ color: 0xfff2c0, emissive: 0xffe08a, emissiveIntensity: 1.6 }));
+  lamp.position.set(0, 0.62, -4.45);
+  body.add(lamp);
   body.position.set(x, y, z);
   body.traverse((o) => { o.frustumCulled = false; });
   group.add(body);
@@ -126,11 +205,133 @@ function makeHeli(group, x, y, z, colorBody) {
 }
 
 const heliRotors = [];
-heliRotors.push(makeHeli(scene, FFA_PLANE.x, FFA_PLANE.y, FFA_PLANE.z, 0xb3402f));
-heliRotors.push(makeHeli(scene, BLUE_PLANE.x, BLUE_PLANE.y, BLUE_PLANE.z, 0x2f5db3));
-heliRotors.push(makeHeli(scene, RED_PLANE.x, RED_PLANE.y, RED_PLANE.z, 0xb3402f));
-for (const P of [FFA_PLANE, BLUE_PLANE, RED_PLANE]) {
-  addColliderBox(new THREE.Vector3(P.x - 2.5, P.y - 1, P.z - 3.3), new THREE.Vector3(P.x + 2.5, P.y + 0.2, P.z + 3.3));
+const deployPlanes = {};
+function buildDeployPlane(key, pos, colorBody) {
+  const h = makeHeli(scene, pos.x, pos.y, pos.z, colorBody);
+  h.key = key;
+  h.floor = {
+    min: new THREE.Vector3(pos.x - 2.5, pos.y - 1, pos.z - 3.3),
+    max: new THREE.Vector3(pos.x + 2.5, pos.y + 0.2, pos.z + 3.3),
+  };
+  colliders.push(h.floor);
+  deployPlanes[key] = h;
+  heliRotors.push(h);
+}
+buildDeployPlane('ffa', FFA_PLANE, 0xb3402f);
+buildDeployPlane('blue', BLUE_PLANE, 0x2f5db3);
+buildDeployPlane('red', RED_PLANE, 0xb3402f);
+
+function setPlanesForMode() {
+  for (const key of Object.keys(deployPlanes)) {
+    const P = deployPlanes[key];
+    const on = mode === 'teams' ? key !== 'ffa' : key === 'ffa';
+    P.body.visible = on;
+    const ci = colliders.indexOf(P.floor);
+    if (on && ci < 0) colliders.push(P.floor);
+    else if (!on && ci >= 0) colliders.splice(ci, 1);
+  }
+}
+
+// ---------- Helicopteros pilotables del pueblo ----------
+const HELI_SEATS = [
+  { x: -0.95, y: 1.35, z: -1.7, pilot: true },
+  { x: 0.95, y: 1.35, z: -1.7 },
+  { x: -0.95, y: 1.35, z: 0.9 },
+  { x: 0.95, y: 1.35, z: 0.9 },
+];
+const flyHelis = [];
+function buildFlyHeli(id, lx, lz, colorBody) {
+  const h = makeHeli(scene, TOWN_OFFSET.x + lx, 0.9, TOWN_OFFSET.z + lz, colorBody);
+  h.id = id;
+  h.yaw = Math.random() * Math.PI * 2;
+  h.speed = 0;
+  h.vy = 0;
+  h.tilt = { pitch: 0, roll: 0 };
+  h.engine = 0;
+  h.seats = HELI_SEATS.map(() => null);
+  h.body.rotation.y = h.yaw;
+  flyHelis.push(h);
+  heliRotors.push(h);
+  return h;
+}
+buildFlyHeli('heli-a', 34, 34, 0x3da66b);
+buildFlyHeli('heli-b', -34, -34, 0xc9a53d);
+
+function heliSeatOffset(h, seatIdx) {
+  const st = HELI_SEATS[seatIdx] ?? HELI_SEATS[1];
+  return new THREE.Vector3(st.x, st.y ?? 1.35, st.z).applyAxisAngle(new THREE.Vector3(0, 1, 0), h.yaw);
+}
+
+function tryBoardHeli() {
+  if (player.heli) return false;
+  const p = playerRoot.position;
+  let best = null;
+  let bestD = 5;
+  for (const h of flyHelis) {
+    const d = Math.hypot(p.x - h.body.position.x, p.z - h.body.position.z) + Math.abs(p.y - h.body.position.y) * 0.4;
+    if (d < bestD) { bestD = d; best = h; }
+  }
+  if (!best) return false;
+  let seat = best.seats.findIndex((s) => s == null);
+  if (seat < 0) {
+    toast('🚁 Helicóptero lleno (4 asientos)');
+    return true;
+  }
+  best.seats[seat] = 1;
+  player.heli = best;
+  player.heliSeat = seat;
+  player.aiming = false;
+  player.attackHeli = true;
+  if (seat === 0) toast('🚁 ¡Piloto! W/S acelerar · A/D girar · Espacio subir · C bajar · F salir');
+  else toast('🚁 Pasajero a bordo · dispara por los lados · F para saltar');
+  return true;
+}
+
+function exitHeli() {
+  const h = player.heli;
+  if (!h) return;
+  if (player.heliSeat >= 0 && player.heliSeat < h.seats.length) h.seats[player.heliSeat] = null;
+  player.heli = null;
+  player.heliSeat = -1;
+  const side = new THREE.Vector3(Math.cos(h.yaw), 0, -Math.sin(h.yaw)).multiplyScalar(3.4);
+  playerRoot.position.copy(h.body.position).add(side).add(new THREE.Vector3(0, 0.8, 0));
+  player.vel.set(h.speed * -Math.sin(h.yaw) * 0.4, -1, h.speed * -Math.cos(h.yaw) * 0.4);
+  player.zone = 'town';
+  if (ui.zone) ui.zone.textContent = 'Cayendo al Pueblo';
+}
+
+function updateHeliRiding(dt, now) {
+  const h = player.heli;
+  if (!h) return;
+  const pilot = player.heliSeat === 0;
+  if (pilot) {
+    const fwd = (keys.has('keyw') ? 1 : 0) - (keys.has('keys') ? 1 : 0);
+    const turn = (keys.has('keya') ? 1 : 0) - (keys.has('keyd') ? 1 : 0);
+    h.yaw += turn * 1.3 * dt;
+    h.speed += (fwd * 24 - h.speed) * Math.min(1, dt * 1.4);
+    let targetVy = 0;
+    if (keys.has('space')) targetVy = 9;
+    else if (keys.has('keyc') || keys.has('controlleft')) targetVy = -8;
+    h.vy += (targetVy - h.vy) * Math.min(1, dt * 3);
+    const fx = -Math.sin(h.yaw);
+    const fz = -Math.cos(h.yaw);
+    h.body.position.x += fx * h.speed * dt;
+    h.body.position.z += fz * h.speed * dt;
+    h.body.position.y = THREE.MathUtils.clamp(h.body.position.y + h.vy * dt, 0.9, 150);
+    h.body.position.x = THREE.MathUtils.clamp(h.body.position.x, TOWN_OFFSET.x - 95, TOWN_OFFSET.x + 95);
+    h.body.position.z = THREE.MathUtils.clamp(h.body.position.z, TOWN_OFFSET.z - 95, TOWN_OFFSET.z + 95);
+    h.tilt.pitch = THREE.MathUtils.lerp(h.tilt.pitch, (-h.speed / 24) * 0.2, Math.min(1, dt * 3));
+    h.tilt.roll = THREE.MathUtils.lerp(h.tilt.roll, turn * 0.16, Math.min(1, dt * 3));
+    h.body.rotation.set(h.tilt.pitch, h.yaw, h.tilt.roll, 'YXZ');
+    h.engine = 1;
+  } else {
+    h.engine = Math.max(h.engine, 0.5);
+  }
+  playerRoot.position.copy(h.body.position).add(heliSeatOffset(h, player.heliSeat));
+  player.vel.set(0, 0, 0);
+  player.grounded = false;
+  player.parachuteOpen = false;
+  if (ui.zone) ui.zone.textContent = pilot ? '🚁 Pilotando helicóptero' : '🚁 Pasajero';
 }
 
 const lookLabels = [];
@@ -211,11 +412,30 @@ function buildLobby() {
   addColliderBox(new THREE.Vector3(-38.7, LOBBY_Y, -5.2), new THREE.Vector3(-37.3, LOBBY_Y + 6.5, -3.8));
 
   for (const st of LOBBY_SHOPS) {
-    solid(3, 1.1, 1.2, 0x7a5c33, st.x, LOBBY_Y + 0.55, st.z);
-    solid(3, 2.4, 0.25, st.color, st.x, LOBBY_Y + 1.7, st.z + 0.85);
-    solid(3.6, 0.15, 1.9, st.color, st.x, LOBBY_Y + 2.95, st.z + 0.2, { collide: false });
+    const woodB = makePieceBuilder();
+    const darkB = makePieceBuilder();
+    const accentB = makePieceBuilder();
+    woodB.add(3, 0.14, 1.2, st.x, LOBBY_Y + 1.02, st.z);
+    darkB.add(3, 0.95, 0.1, st.x, LOBBY_Y + 0.5, st.z + 0.55);
+    for (const sx of [-1.32, 1.32]) for (const sz of [-0.45, 0.45]) darkB.add(0.12, 0.95, 0.12, st.x + sx, LOBBY_Y + 0.48, st.z + sz);
+    for (const sx of [-1.42, 1.42]) woodB.add(0.12, 2.3, 0.34, st.x + sx, LOBBY_Y + 1.15, st.z + 0.85);
+    for (const sy of [0.62, 1.2, 1.78]) woodB.add(2.85, 0.09, 0.34, st.x, LOBBY_Y + sy, st.z + 0.85);
+    for (let i = 0; i < 6; i++) accentB.add(0.36, 0.26, 0.24, st.x - 0.95 + (i % 3) * 0.95, LOBBY_Y + [0.8, 1.38][Math.floor(i / 3)], st.z + 0.85);
+    for (const sx of [-1.5, 1.5]) darkB.add(0.1, 2.7, 0.1, st.x + sx, LOBBY_Y + 1.35, st.z + 0.92);
+    for (let i = 0; i < 4; i++) (i % 2 ? accentB : woodB).add(0.8, 0.1, 1.75, st.x - 1.2 + i * 0.8, LOBBY_Y + 2.8, st.z + 0.25, 0, 0.1);
+    woodB.add(0.8, 0.6, 0.8, st.x + 2.15, LOBBY_Y + 0.3, st.z - 0.4);
+    woodB.add(0.6, 0.45, 0.6, st.x + 2.15, LOBBY_Y + 0.83, st.z - 0.4);
+    darkB.add(0.08, 1.6, 0.08, st.x - 2.1, LOBBY_Y + 0.8, st.z + 0.92);
+    darkB.add(0.5, 0.08, 0.08, st.x - 1.88, LOBBY_Y + 1.58, st.z + 0.92);
+    addColliderBox(new THREE.Vector3(st.x - 1.6, LOBBY_Y, st.z - 0.7), new THREE.Vector3(st.x + 1.6, LOBBY_Y + 1.1, st.z + 1.1));
+    woodB.flush(0x7a5c33);
+    darkB.flush(0x2c3138, { metalness: 0.3 });
+    accentB.flush(st.color);
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), new THREE.MeshStandardMaterial({ color: 0xfff2c0, emissive: 0xffe08a, emissiveIntensity: 1.8 }));
+    lamp.position.set(st.x - 1.88, LOBBY_Y + 1.42, st.z + 0.92);
+    scene.add(lamp);
     const sign = makeLabelSprite(st.sign + ' [F]', '#ffd24b');
-    sign.position.set(st.x, LOBBY_Y + 3.8, st.z);
+    sign.position.set(st.x, LOBBY_Y + 3.5, st.z);
     scene.add(sign);
   }
 }
@@ -275,35 +495,122 @@ function updateDoors(dt) {
   }
 }
 
-function buildEnterableHouse(hx, hz, doorEast, color) {
+function buildHouse(hx, hz, doorEast, color, sealed = false) {
   const wx = doorEast ? hx + 6.85 : hx - 6.85;
   const ox = doorEast ? hx - 6.85 : hx + 6.85;
-  solid(0.3, 3, 4.25, color, wx, 1.5, hz - 2.875);
-  solid(0.3, 3, 4.25, color, wx, 1.5, hz + 2.875);
-  solid(0.3, 0.8, 1.5, color, wx, 2.6, hz);
-  makeDoor(wx, hz - 0.75, -Math.PI / 2);
-  solid(0.3, 1.0, 10, color, ox, 0.5, hz);
-  solid(0.3, 0.8, 10, color, ox, 2.6, hz);
-  solid(0.3, 1.2, 4.1, color, ox, 1.6, hz - 2.95);
-  solid(0.3, 1.2, 4.1, color, ox, 1.6, hz + 2.95);
+  const wall = [];
+  const trim = [];
+  const wood = [];
+  const roof = [];
+  const addB = (arr, w, h, d, px, py, pz, rz = 0) => { const g = new THREE.BoxGeometry(w, h, d); if (rz) g.rotateZ(rz); g.translate(px, py, pz); arr.push(g); };
+
+  if (sealed) {
+    addB(wall, 0.3, 3, 10, wx, 1.5, hz);
+    addPieceCollider(0.3, 3, 10, wx, 1.5, hz);
+    for (let i = 0; i < 3; i++) {
+      addB(wood, 2.2, 0.28, 0.14, wx, 0.75 + i * 0.75, hz - 0.24, 0.14 * (i - 1));
+      addB(wood, 2.2, 0.28, 0.14, wx, 0.7 + i * 0.75, hz + 0.24, -0.12 * (i - 1));
+    }
+    for (let i = 0; i < 4; i++) {
+      const [bx2, bz2] = [[-5.2, 1], [5.2, 1], [-5.2, -1], [5.2, -1]][i];
+      addB(wood, 2.1, 0.26, 0.12, ox, 1.6, hz + bz2 * 3.1, 0.1 * (i - 1.5));
+    }
+  } else {
+    addB(wall, 0.3, 3, 4.25, wx, 1.5, hz - 2.875);
+    addPieceCollider(0.3, 3, 4.25, wx, 1.5, hz - 2.875);
+    addB(wall, 0.3, 3, 4.25, wx, 1.5, hz + 2.875);
+    addPieceCollider(0.3, 3, 4.25, wx, 1.5, hz + 2.875);
+    addB(wall, 0.3, 0.8, 1.5, wx, 2.6, hz);
+    addPieceCollider(0.3, 0.8, 1.5, wx, 2.6, hz);
+  }
+  addB(wall, 0.3, 1.0, 10, ox, 0.5, hz);
+  addPieceCollider(0.3, 1.0, 10, ox, 0.5, hz);
+  addB(wall, 0.3, 0.8, 10, ox, 2.6, hz);
+  addPieceCollider(0.3, 0.8, 10, ox, 2.6, hz);
+  addB(wall, 0.3, 1.2, 4.1, ox, 1.6, hz - 2.95);
+  addPieceCollider(0.3, 1.2, 4.1, ox, 1.6, hz - 2.95);
+  addB(wall, 0.3, 1.2, 4.1, ox, 1.6, hz + 2.95);
+  addPieceCollider(0.3, 1.2, 4.1, ox, 1.6, hz + 2.95);
+  addB(trim, 0.38, 0.12, 1.9, ox, 1.02, hz);
+  addB(trim, 0.38, 0.12, 1.9, ox, 2.18, hz);
+  addB(trim, 0.38, 1.28, 0.12, ox, 1.6, hz - 0.95);
+  addB(trim, 0.38, 1.28, 0.12, ox, 1.6, hz + 0.95);
   for (const s of [-1, 1]) {
-    solid(13.4, 1.0, 0.3, color, hx, 0.5, hz + s * 4.85);
-    solid(13.4, 0.8, 0.3, color, hx, 2.6, hz + s * 4.85);
-    solid(5.8, 1.2, 0.3, color, hx - 3.8, 1.6, hz + s * 4.85);
-    solid(5.8, 1.2, 0.3, color, hx + 3.8, 1.6, hz + s * 4.85);
+    addB(wall, 13.4, 1.0, 0.3, hx, 0.5, hz + s * 4.85);
+    addPieceCollider(13.4, 1.0, 0.3, hx, 0.5, hz + s * 4.85);
+    addB(wall, 13.4, 0.8, 0.3, hx, 2.6, hz + s * 4.85);
+    addPieceCollider(13.4, 0.8, 0.3, hx, 2.6, hz + s * 4.85);
+    addB(wall, 5.8, 1.2, 0.3, hx - 3.8, 1.6, hz + s * 4.85);
+    addPieceCollider(5.8, 1.2, 0.3, hx - 3.8, 1.6, hz + s * 4.85);
+    addB(wall, 5.8, 1.2, 0.3, hx + 3.8, 1.6, hz + s * 4.85);
+    addPieceCollider(5.8, 1.2, 0.3, hx + 3.8, 1.6, hz + s * 4.85);
+    addB(trim, 1.9, 0.12, 0.38, hx, 1.02, hz + s * 4.85);
+    addB(trim, 1.9, 0.12, 0.38, hx, 2.18, hz + s * 4.85);
+    addB(trim, 0.12, 1.28, 0.38, hx - 0.95, 1.6, hz + s * 4.85);
+    addB(trim, 0.12, 1.28, 0.38, hx + 0.95, 1.6, hz + s * 4.85);
   }
-  for (let i = 0; i < 8; i++) {
-    const sh = 0.35 * (i + 1);
-    solid(0.6, sh, 1.3, 0x8f8578, hx + 6.0 - i * 0.6, sh / 2, hz - 4.0);
+  scene.add(new THREE.Mesh(BufferGeometryUtils.mergeGeometries(wall, false), new THREE.MeshStandardMaterial({ color, roughness: 0.85 })));
+  scene.add(new THREE.Mesh(BufferGeometryUtils.mergeGeometries(trim, false), new THREE.MeshStandardMaterial({ color: 0x6b5233, roughness: 0.8 })));
+
+  if (sealed) {
+    addB(roof, 14, 0.25, 10, hx, 3.125, hz);
+    addPieceCollider(14, 0.25, 10, hx, 3.125, hz);
+    addB(roof, 1.2, 0.7, 1.2, hx - 3, 3.6, hz - 2);
+    addB(roof, 1.2, 0.7, 1.2, hx + 3, 3.6, hz + 2);
+    addB(roof, 0.9, 1.4, 0.9, hx + 4, 3.9, hz - 3);
+  } else {
+    addB(roof, 8.2, 0.25, 10, hx - 2.9, 3.125, hz);
+    addPieceCollider(8.2, 0.25, 10, hx - 2.9, 3.125, hz);
+    addB(roof, 2.3, 0.25, 10, hx + 5.85, 3.125, hz);
+    addPieceCollider(2.3, 0.25, 10, hx + 5.85, 3.125, hz);
+    addB(roof, 3.5, 0.25, 0.3, hx + 2.95, 3.125, hz - 4.85);
+    addPieceCollider(3.5, 0.25, 0.3, hx + 2.95, 3.125, hz - 4.85);
+    addB(roof, 3.5, 0.25, 8.2, hx + 2.95, 3.125, hz + 0.9);
+    addPieceCollider(3.5, 0.25, 8.2, hx + 2.95, 3.125, hz + 0.9);
+    const steps = [];
+    for (let i = 0; i < 8; i++) {
+      const sh = 0.35 * (i + 1);
+      addB(steps, 0.6, sh, 1.3, hx + 6.0 - i * 0.6, sh / 2, hz - 4.0);
+      addPieceCollider(0.6, sh, 1.3, hx + 6.0 - i * 0.6, sh / 2, hz - 4.0);
+    }
+    scene.add(new THREE.Mesh(BufferGeometryUtils.mergeGeometries(steps, false), new THREE.MeshStandardMaterial({ color: 0x8f8578, roughness: 0.9 })));
+    // --- interior amueblado: mesa, sillas, estanteria, cama, cajas ---
+    addB(wood, 1.7, 0.1, 0.95, hx - 2, 0.78, hz + 1.2);
+    for (const [lx, lz] of [[-0.72, -0.36], [0.72, -0.36], [-0.72, 0.36], [0.72, 0.36]]) addB(wood, 0.1, 0.72, 0.1, hx - 2 + lx, 0.37, hz + 1.2 + lz);
+    addPieceCollider(1.7, 1.0, 0.95, hx - 2, 0.5, hz + 1.2);
+    for (const cx of [-3.5, -0.6]) {
+      addB(wood, 0.48, 0.07, 0.48, hx + cx, 0.47, hz + 1.2);
+      addB(wood, 0.48, 0.58, 0.08, hx + cx, 0.76, hz + 1.43);
+      addB(wood, 0.44, 0.42, 0.4, hx + cx, 0.24, hz + 1.2);
+    }
+    addB(wood, 1.6, 0.09, 0.42, hx + 4.5, 0.6, hz + 4.4);
+    addB(wood, 1.6, 0.09, 0.42, hx + 4.5, 1.2, hz + 4.4);
+    addB(wood, 1.6, 0.09, 0.42, hx + 4.5, 1.8, hz + 4.4);
+    for (const sx2 of [-0.78, 0.78]) addB(wood, 0.09, 2.0, 0.42, hx + 4.5 + sx2, 1.0, hz + 4.4);
+    addPieceCollider(1.7, 2.0, 0.46, hx + 4.5, 1.0, hz + 4.4);
+    for (let i = 0; i < 4; i++) addB(wood, 0.34, 0.26, 0.3, hx + 3.95 + (i % 2) * 1.1, [0.79, 1.39][Math.floor(i / 2)], hz + 4.4);
+    addB(wood, 2.1, 0.42, 1.15, hx - 4.5, 0.21, hz - 3.6);
+    addPieceCollider(2.1, 0.6, 1.15, hx - 4.5, 0.3, hz - 3.6);
+    addB(wood, 2.0, 0.2, 1.05, hx - 4.5, 0.52, hz - 3.6);
+    addB(trim, 0.55, 0.14, 0.85, hx - 5.2, 0.68, hz - 3.6);
+    addB(wood, 0.85, 0.6, 0.85, hx + 1.5, 0.3, hz + 3.4);
+    addPieceCollider(0.85, 0.6, 0.85, hx + 1.5, 0.3, hz + 3.4);
+    addB(wood, 0.65, 0.5, 0.65, hx + 1.5, 0.85, hz + 3.4);
+    addB(wood, 0.75, 0.55, 0.75, hx + 2.6, 0.28, hz + 3.2);
+    addPieceCollider(0.75, 0.55, 0.75, hx + 2.6, 0.28, hz + 3.2);
+    addB(trim, 0.06, 0.5, 0.06, hx - 1, 2.75, hz + 0.5);
   }
-  solid(8.2, 0.25, 10, 0x8a3b2e, hx - 2.9, 3.125, hz);
-  solid(2.3, 0.25, 10, 0x8a3b2e, hx + 5.85, 3.125, hz);
-  solid(3.5, 0.25, 0.3, 0x8a3b2e, hx + 2.95, 3.125, hz - 4.85);
-  solid(3.5, 0.25, 8.2, 0x8a3b2e, hx + 2.95, 3.125, hz + 0.9);
-  solid(0.25, 0.5, 10, 0x7a3327, hx - 6.875, 3.5, hz);
-  solid(0.25, 0.5, 10, 0x7a3327, hx + 6.875, 3.5, hz);
-  solid(14, 0.5, 0.25, 0x7a3327, hx, 3.5, hz - 4.875);
-  solid(14, 0.5, 0.25, 0x7a3327, hx, 3.5, hz + 4.875);
+  addB(roof, 0.25, 0.5, 10, hx - 6.875, 3.5, hz);
+  addPieceCollider(0.25, 0.5, 10, hx - 6.875, 3.5, hz);
+  addB(roof, 0.25, 0.5, 10, hx + 6.875, 3.5, hz);
+  addPieceCollider(0.25, 0.5, 10, hx + 6.875, 3.5, hz);
+  addB(roof, 14, 0.5, 0.25, hx, 3.5, hz - 4.875);
+  addPieceCollider(14, 0.5, 0.25, hx, 3.5, hz - 4.875);
+  addB(roof, 14, 0.5, 0.25, hx, 3.5, hz + 4.875);
+  addPieceCollider(14, 0.5, 0.25, hx, 3.5, hz + 4.875);
+  scene.add(new THREE.Mesh(BufferGeometryUtils.mergeGeometries(roof, false), new THREE.MeshStandardMaterial({ color: 0x8a3b2e, roughness: 0.85 })));
+  scene.add(new THREE.Mesh(BufferGeometryUtils.mergeGeometries(wood, false), new THREE.MeshStandardMaterial({ color: 0x7a5c33, roughness: 0.85 })));
+  if (!sealed) makeDoor(wx, hz - 0.75, -Math.PI / 2);
 }
 
 function sidewalkFrame(cx, cz, w, d) {
@@ -323,17 +630,34 @@ function sidewalkFrame(cx, cz, w, d) {
 }
 
 function solidBuilding(bx, bz, w, h, d, color) {
-  solid(w, h, d, color, bx, h / 2, bz);
-  solid(w * 0.9, 0.5, d * 0.9, 0x5d564c, bx, h + 0.25, bz, { collide: false });
-  for (let f = 1; f * 2.2 < h - 1; f++) {
-    const winMat = new THREE.MeshStandardMaterial({ color: 0x1e2a36, roughness: 0.4, metalness: 0.3 });
-    const win = new THREE.Mesh(new THREE.BoxGeometry(w * 0.7, 1.1, 0.1), winMat);
-    win.position.set(bx, f * 2.2, bz + d / 2 + 0.06);
-    scene.add(win);
-    const win2 = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.1, d * 0.7), winMat);
-    win2.position.set(bx + w / 2 + 0.06, f * 2.2, bz);
-    scene.add(win2);
+  const body = makePieceBuilder();
+  const detail = makePieceBuilder();
+  body.add(w, h, d, bx, h / 2, bz);
+  addPieceCollider(w, h, d, bx, h / 2, bz);
+  body.add(w * 0.92, 0.5, d * 0.92, bx, h + 0.25, bz);
+  for (const [rx, rz, rw, rd] of [[0, -d / 2, w, 0.3], [0, d / 2, w, 0.3], [-w / 2, 0, 0.3, d], [w / 2, 0, 0.3, d]]) {
+    detail.add(rw, 0.35, rd, bx + rx, h + 0.62, bz + rz);
   }
+  detail.add(1.4, 2.3, 0.16, bx, 1.15, bz + d / 2 + 0.06);
+  detail.add(1.9, 0.16, 0.9, bx, 0.08, bz + d / 2 + 0.55);
+  detail.add(1.9, 0.1, 1.2, bx, 1.5, bz - d / 2 - 0.3);
+  for (let f = 1; f * 2.6 < h - 1; f++) {
+    const fy = f * 2.6;
+    for (const wxo of [-w * 0.28, w * 0.28]) {
+      detail.add(1.3, 1.2, 0.12, bx + wxo, fy, bz + d / 2 + 0.07);
+      detail.add(1.3, 1.2, 0.12, bx + wxo, fy, bz - d / 2 - 0.07);
+      detail.add(1.44, 0.1, 1.3, bx + wxo, fy - 0.62, bz + d / 2 + 0.07);
+      detail.add(1.44, 0.1, 1.3, bx + wxo, fy + 0.62, bz + d / 2 + 0.07);
+      detail.add(0.12, 1.2, 1.3, bx + w / 2 + 0.07, fy, bz);
+      detail.add(0.12, 1.2, 1.3, bx - w / 2 - 0.07, fy, bz);
+    }
+  }
+  detail.add(1.0, 0.7, 0.9, bx - w * 0.3, h + 0.85, bz - d * 0.2);
+  detail.add(0.8, 0.6, 0.8, bx + w * 0.25, h + 0.8, bz + d * 0.25);
+  body.addCyl(0.14, 0.14, h * 0.8, bx - w / 2 - 0.22, h * 0.4, bz - d / 4, 8);
+  body.addCyl(0.12, 0.12, h * 0.6, bx + w / 2 + 0.2, h * 0.3, bz + d / 4, 8);
+  body.flush(color);
+  detail.flush(0x3a4552);
 }
 
 function buildTown() {
@@ -439,20 +763,20 @@ function buildTown() {
   solid(2.4, 0.72, 0.8, 0x9aa2ad, rx, 0.36, rz + 3.9);
 
   const hColors = [0xb08968, 0x8da9c4, 0xc4a48d, 0x9caf88];
-  buildEnterableHouse(50, 50, false, hColors[0]);
-  buildEnterableHouse(-50, 50, true, hColors[1]);
-  buildEnterableHouse(50, -50, false, hColors[2]);
-  buildEnterableHouse(-50, -50, true, hColors[3]);
+  buildHouse(50, 50, false, hColors[0]);
+  buildHouse(-50, 50, true, hColors[1]);
+  buildHouse(50, -50, false, hColors[2]);
+  buildHouse(-50, -50, true, hColors[3]);
 
   const bColors = [0xb08968, 0x8da9c4, 0xc4a48d, 0x9caf88];
-  solidBuilding(52, -8, 16, 9, 12, bColors[0]);
-  solidBuilding(44, 12, 10, 6, 8, bColors[1]);
-  solidBuilding(-52, 8, 16, 9, 12, bColors[2]);
-  solidBuilding(-44, -12, 10, 6, 8, bColors[3]);
-  solidBuilding(-6, 52, 12, 9, 16, bColors[1]);
-  solidBuilding(12, 44, 8, 6, 10, bColors[0]);
-  solidBuilding(6, -52, 12, 9, 16, bColors[3]);
-  solidBuilding(-12, -44, 8, 6, 10, bColors[2]);
+  buildHouse(41, 0, false, bColors[0]);
+  buildHouse(59, 0, true, bColors[1], true);
+  buildHouse(-41, 0, true, bColors[2]);
+  buildHouse(-59, 0, false, bColors[3], true);
+  buildHouse(0, 41, true, bColors[1]);
+  buildHouse(0, 59, false, bColors[0]);
+  buildHouse(0, -41, true, bColors[3]);
+  buildHouse(0, -59, false, bColors[2], true);
   solidBuilding(90, 0, 16, 7, 30, 0xa48ea4);
   solidBuilding(-90, 0, 16, 7, 30, 0x8da9c4);
   solidBuilding(0, 90, 30, 7, 16, 0xb08968);
@@ -563,6 +887,8 @@ const player = {
   activeItem: { explosive: 'grenade', heal: 'medkit' },
   aiming: false,
   parachuteOpen: false,
+  heli: null,
+  heliSeat: -1,
   lastShotAt: 0,
   reloadUntil: 0,
   meleeUntil: 0,
@@ -921,6 +1247,12 @@ function launchToTown() {
 }
 
 function respawnPlayer() {
+  if (player.heli) {
+    const h = player.heli;
+    if (player.heliSeat >= 0 && player.heliSeat < h.seats.length) h.seats[player.heliSeat] = null;
+    player.heli = null;
+    player.heliSeat = -1;
+  }
   player.dying = false;
   player.hp = player.maxHp;
   player.vel.set(0, 0, 0);
@@ -960,6 +1292,7 @@ function chooseMode(m) {
     toast('⚔️ TODOS CONTRA TODOS: avión central');
   }
   ensureBots();
+  setPlanesForMode();
   if (ui.modePanel) ui.modePanel.hidden = true;
   deployToHelicopters();
 }
@@ -1147,6 +1480,7 @@ function reload() {
   if (now < player.reloadUntil) return;
   const ammo = ammoState(spec.id);
   if (!ammo || ammo.reserve <= 0 || ammo.mag >= spec.mag) return;
+  player.aiming = false;
   const rt = profile.perks.fastReload ? 1100 : 1700;
   player.reloadUntil = now + rt;
   sounds.playReload();
@@ -1268,6 +1602,18 @@ function updateInteract() {
   }
   if (!nearInteract && player.zone === 'plane') {
     nearInteract = { label: '🪂 Saltar al Pueblo [E]', kind: 'jump' };
+  }
+  if (!nearInteract && !player.heli) {
+    for (const h of flyHelis) {
+      const d = Math.hypot(p.x - h.body.position.x, p.z - h.body.position.z) + Math.abs(p.y - h.body.position.y) * 0.4;
+      if (d < 5) {
+        nearInteract = { label: '🚁 Abordar helicóptero [F]', kind: 'info' };
+        break;
+      }
+    }
+  }
+  if (player.heli) {
+    nearInteract = { label: '🚁 [F] Saltar del helicóptero', kind: 'info' };
   }
   if (!nearInteract) {
     for (const d of doorObjs) {
@@ -1578,7 +1924,12 @@ const touchMove = { active: false, x: 0, y: 0 };
 
 function updatePlayer(dt, now) {
   if (player.dying) return;
+  if (player.heli) {
+    updateHeliRiding(dt, now);
+    return;
+  }
   const sprint = keys.has('shiftleft') || keys.has('shiftright');
+  if (sprint && player.aiming && (keys.has('keyw') || keys.has('keya') || keys.has('keys') || keys.has('keyd'))) player.aiming = false;
   let moveX = 0;
   let moveZ = 0;
   if (keys.has('keyw')) moveZ -= 1;
@@ -1792,8 +2143,10 @@ function updateEffects(dt) {
     s.rotation.y += s.userData.spin.y * dt;
   }
   for (const heli of heliRotors) {
-    heli.rotor.rotation.y += dt * 7;
-    heli.tailRotor.rotation.x += dt * 12;
+    if (heli.seats) heli.engine = Math.max(0, heli.engine - dt * 0.5);
+    const spin = heli.seats ? 2 + heli.engine * 28 : 7;
+    heli.rotor.rotation.y += dt * spin;
+    heli.tailRotor.rotation.x += dt * spin * 1.7;
   }
 }
 
@@ -1801,6 +2154,13 @@ function updateRemotes(dt) {
   for (const [id, remote] of remotes) {
     const t = remoteTargets.get(id);
     if (t) Object.assign(remote.target, t);
+    if (remote.target.heli) {
+      const { h, seat } = remote.target.heli;
+      remote.root.position.copy(h.body.position).add(heliSeatOffset(h, seat));
+      remote.root.rotation.y = h.yaw + Math.PI;
+      remote.root.scale.y = 1;
+      continue;
+    }
     remote.root.position.lerp(new THREE.Vector3(remote.target.x, remote.target.y, remote.target.z), Math.min(1, dt * 8));
     const desired = remote.target.yaw + Math.PI;
     const dy = desired - remote.root.rotation.y;
@@ -1892,6 +2252,11 @@ function frameUpdate(dt, now) {
   if (stateTimer <= 0) {
     stateTimer = 0.12;
     try {
+      const heliState = player.heli
+        ? (player.heliSeat === 0
+            ? { id: player.heli.id, x: player.heli.body.position.x, y: player.heli.body.position.y, z: player.heli.body.position.z, yaw: player.heli.yaw, pitch: player.heli.tilt.pitch, roll: player.heli.tilt.roll, seats: player.heli.seats.map((s) => (s == null ? 0 : 1)) }
+            : { id: player.heli.id, seat: player.heliSeat })
+        : null;
       Boxity.sendPlayerState({
         x: playerRoot.position.x,
         y: playerRoot.position.y,
@@ -1902,6 +2267,7 @@ function frameUpdate(dt, now) {
         hp: Math.round(player.hp),
         team: player.team,
         weapon: equipped.id,
+        heli: heliState,
         proportions: localAvatarSpec?.proportions ?? null,
       });
     } catch (err) {
@@ -1955,7 +2321,7 @@ function tryInteract() {
     launchToTown();
   } else if (nearInteract.kind === 'door') {
     toggleDoor();
-  } else {
+  } else if (nearInteract.kind === 'weapons' || nearInteract.kind === 'gear' || nearInteract.kind === 'perks') {
     openShop(nearInteract.kind);
   }
 }
@@ -2034,6 +2400,11 @@ window.addEventListener('keydown', (event) => {
       }
       break;
     case 'keyf':
+      if (player.heli) {
+        exitHeli();
+        break;
+      }
+      if (tryBoardHeli()) break;
       if (nearInteract && nearInteract.kind !== 'door' && nearInteract.kind !== 'jump') openShop(nearInteract.kind);
       else toggleDoor();
       break;
@@ -2054,6 +2425,12 @@ window.addEventListener('keydown', (event) => {
       sounds.playBell();
       break;
     case 'keyq':
+      if (!player.heli) {
+        attackHeld = true;
+        primaryAction();
+      }
+      break;
+    case 'keyb':
       detonateC4();
       break;
     case 'keym':
@@ -2063,7 +2440,9 @@ window.addEventListener('keydown', (event) => {
 });
 
 window.addEventListener('keyup', (event) => {
-  keys.delete(event.code.toLowerCase());
+  const code = event.code.toLowerCase();
+  keys.delete(code);
+  if (code === 'keyq') attackHeld = false;
 });
 
 window.addEventListener('mousedown', (event) => {
@@ -2330,6 +2709,23 @@ function startEngine() {
           remote.target.yaw = entry.yaw ?? remote.target.yaw;
           remote.target.crouch = !!entry.crouch;
           remote.target.zone = entry.zone ?? 'lobby';
+          if (entry.heli && entry.heli.id) {
+            const h = flyHelis.find((fh) => fh.id === entry.heli.id);
+            if (h) {
+              if (entry.heli.seat != null) {
+                remote.target.heli = { h, seat: entry.heli.seat };
+              } else if (entry.heli.x != null && (!player.heli || player.heli.id !== h.id)) {
+                h.body.position.set(entry.heli.x, entry.heli.y, entry.heli.z);
+                h.yaw = entry.heli.yaw ?? h.yaw;
+                h.tilt.pitch = entry.heli.pitch ?? 0;
+                h.tilt.roll = entry.heli.roll ?? 0;
+                h.body.rotation.set(h.tilt.pitch, h.yaw, h.tilt.roll, 'YXZ');
+                h.engine = 1;
+              }
+            }
+          } else if (remote.target.heli) {
+            remote.target.heli = null;
+          }
         }
       }
     });
