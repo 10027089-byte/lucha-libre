@@ -3,20 +3,20 @@ import * as THREE from 'three';
 export const WEAPONS = [
   { id: 'knife', name: 'Cuchillo Táctico', slot: 'melee', price: 0, dmg: 30, rpm: 190, range: 2.2, twoHanded: false },
   { id: 'fists', name: 'Puños / Muñequeras', slot: 'melee', price: 0, dmg: 12, rpm: 150, range: 2.6, twoHanded: true },
-  { id: 'bat', name: 'Bate de Béisbol', slot: 'melee', price: 140, dmg: 26, rpm: 90, range: 3.2, twoHanded: true },
-  { id: 'pipe', name: 'Tubería de Acero', slot: 'melee', price: 260, dmg: 22, rpm: 110, range: 3, twoHanded: false },
-  { id: 'chair', name: 'Silla Metálica', slot: 'melee', price: 450, dmg: 34, rpm: 60, range: 3, twoHanded: true },
-  { id: 'extinguisher', name: 'Extintor', slot: 'melee', price: 750, dmg: 28, rpm: 80, range: 3, twoHanded: false },
-  { id: 'hammer', name: 'Martillo de Campeón', slot: 'melee', price: 15000, dmg: 60, rpm: 45, range: 3.4, twoHanded: true },
+  { id: 'bat', name: 'Bate de Béisbol', slot: 'melee', price: 100, dmg: 26, rpm: 90, range: 3.2, twoHanded: true },
+  { id: 'pipe', name: 'Tubería de Acero', slot: 'melee', price: 180, dmg: 22, rpm: 110, range: 3, twoHanded: false },
+  { id: 'chair', name: 'Silla Metálica', slot: 'melee', price: 320, dmg: 34, rpm: 60, range: 3, twoHanded: true },
+  { id: 'extinguisher', name: 'Extintor', slot: 'melee', price: 520, dmg: 28, rpm: 80, range: 3, twoHanded: false },
+  { id: 'hammer', name: 'Martillo de Campeón', slot: 'melee', price: 10500, dmg: 60, rpm: 45, range: 3.4, twoHanded: true },
 
   { id: 'pistol', name: 'Pistola', slot: 'gun1', price: 0, dmg: 16, rpm: 300, mag: 12, reserve: 120, spread: 0.014, range: 55, auto: false, twoHanded: false },
-  { id: 'revolver', name: 'Revólver Pesado', slot: 'gun1', price: 650, dmg: 38, rpm: 110, mag: 6, reserve: 120, spread: 0.008, range: 65, auto: false, twoHanded: false },
-  { id: 'duals', name: 'Pistolas Duales', slot: 'gun1', price: 1400, dmg: 14, rpm: 420, mag: 24, reserve: 120, spread: 0.03, range: 45, auto: false, twoHanded: true },
+  { id: 'revolver', name: 'Revólver Pesado', slot: 'gun1', price: 450, dmg: 38, rpm: 110, mag: 6, reserve: 120, spread: 0.008, range: 65, auto: false, twoHanded: false },
+  { id: 'duals', name: 'Pistolas Duales', slot: 'gun1', price: 980, dmg: 14, rpm: 420, mag: 24, reserve: 120, spread: 0.03, range: 45, auto: false, twoHanded: true },
 
   { id: 'ak27', name: 'AK-27', slot: 'gun2', price: 0, dmg: 22, rpm: 600, mag: 30, reserve: 120, spread: 0.02, range: 90, auto: true, twoHanded: true },
-  { id: 'shotgun', name: 'Escopeta de Corredera', slot: 'gun2', price: 2500, dmg: 14, pellets: 7, rpm: 70, mag: 6, reserve: 120, spread: 0.07, range: 30, auto: false, twoHanded: true },
-  { id: 'sniper', name: 'Rifle Francotirador', slot: 'gun2', price: 6000, dmg: 95, rpm: 40, mag: 5, reserve: 120, spread: 0.001, range: 220, auto: false, twoHanded: true, scope: true },
-  { id: 'mg', name: 'Ametralladora Pesada', slot: 'gun2', price: 100000, killsReq: 2000, dmg: 18, rpm: 900, mag: 100, reserve: 200, spread: 0.035, range: 100, auto: true, twoHanded: true },
+  { id: 'shotgun', name: 'Escopeta de Corredera', slot: 'gun2', price: 1750, dmg: 14, pellets: 7, rpm: 70, mag: 6, reserve: 120, spread: 0.07, range: 30, auto: false, twoHanded: true },
+  { id: 'sniper', name: 'Rifle Francotirador', slot: 'gun2', price: 4200, dmg: 95, rpm: 40, mag: 5, reserve: 120, spread: 0.001, range: 220, auto: false, twoHanded: true, scope: true },
+  { id: 'mg', name: 'Ametralladora Pesada', slot: 'gun2', price: 70000, killsReq: 2000, dmg: 18, rpm: 900, mag: 100, reserve: 200, spread: 0.035, range: 100, auto: true, twoHanded: true },
 ];
 
 export const WEAPON_BY_ID = Object.fromEntries(WEAPONS.map((weapon) => [weapon.id, weapon]));

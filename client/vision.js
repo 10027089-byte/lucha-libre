@@ -60,10 +60,16 @@ export function createVision({ camera, playerRoot, head, canvas, hooks = {} }) {
     rigHolder.update(dt, now);
   }
 
+  function recoilKick(amount) {
+    yawObj.pitch = THREE.MathUtils.clamp(yawObj.pitch + amount, -PITCH_LIMIT, PITCH_LIMIT);
+    applyLook();
+  }
+
   return {
     vision: yawObj,
     rig: rigHolder,
     applyLook,
+    recoilKick,
     requestLock,
     exitLock,
     isLocked: () => locked,

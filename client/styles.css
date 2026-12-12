@@ -134,3 +134,10 @@ body.in-death::after { content: ''; position: fixed; inset: 0; z-index: 40; poin
 .shop-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .shop-info span { font-size: .66rem; color: #9ca3af; }
 .small-button:disabled, .catalog-item button:disabled { opacity: .45; cursor: default; }
+
+/* 15a: hitmarker en la mira (clase .hit / .head por JS) */
+#crosshair.hit span { background: #ffffff; }
+#crosshair.head span { background: #ff4444; }
+
+/* 38b: HUD limpio - ocultar etiqueta de zona y nombre de arma */
+#zone, #weapon-label { display: none !important; }
