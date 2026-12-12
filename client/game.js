@@ -1966,7 +1966,7 @@ function cameraReadout() {
 
 function statusText() {
   if (deployCountdown.active) return '⏳ Iniciando partida...';
-  if (!fightOpen) return '⏳ Esperando jugadores: ' + (bots.length + 1 + remotes.size) + '/16 (🤖 Simular 16 Jugadores)';
+  if (!fightOpen) return '⏳ Esperando jugadores: ' + (bots.length + 1 + remotes.size) + '/16 — pulsa [B]';
   return '🔥 ¡Combate abierto!';
 }
 
@@ -3064,7 +3064,8 @@ window.addEventListener('keydown', (event) => {
       }
       break;
     case 'keyb':
-      detonateC4();
+      if (projectiles.some((p) => p.kind === 'c4' && !p.done)) detonateC4();
+      else toggleSimulate16();
       break;
     case 'keym':
       toggleMuteUi();
