@@ -11,7 +11,11 @@ import './styles.css';
 const ROUND_TIME = 240;
 const LOBBY_Y = 65;
 const SPAWN = new THREE.Vector3(-38, LOBBY_Y, 0);
-const TOWN_JUMP = new THREE.Vector3(0, 40, 0);
+const TOWN_OFFSET = new THREE.Vector3(2000, 0, 0);
+const TOWN_JUMP = new THREE.Vector3(TOWN_OFFSET.x, 48, TOWN_OFFSET.z);
+const FFA_PLANE = new THREE.Vector3(TOWN_OFFSET.x, 52, -40);
+const BLUE_PLANE = new THREE.Vector3(TOWN_OFFSET.x - 60, 52, 0);
+const RED_PLANE = new THREE.Vector3(TOWN_OFFSET.x + 60, 52, 0);
 const EYE_HEIGHT = 1.62;
 const CROUCH_EYE = 1.05;
 const GRAVITY = 22;
@@ -122,8 +126,12 @@ function makeHeli(group, x, y, z, colorBody) {
 }
 
 const heliRotors = [];
-heliRotors.push(makeHeli(scene, 0, LOBBY_Y + 2.2, -26, 0xb3402f));
-heliRotors.push(makeHeli(scene, 34, LOBBY_Y + 2.2, -26, 0x2f5db3));
+heliRotors.push(makeHeli(scene, FFA_PLANE.x, FFA_PLANE.y, FFA_PLANE.z, 0xb3402f));
+heliRotors.push(makeHeli(scene, BLUE_PLANE.x, BLUE_PLANE.y, BLUE_PLANE.z, 0x2f5db3));
+heliRotors.push(makeHeli(scene, RED_PLANE.x, RED_PLANE.y, RED_PLANE.z, 0xb3402f));
+for (const P of [FFA_PLANE, BLUE_PLANE, RED_PLANE]) {
+  addColliderBox(new THREE.Vector3(P.x - 2.5, P.y - 1, P.z - 3.3), new THREE.Vector3(P.x + 2.5, P.y + 0.2, P.z + 3.3));
+}
 
 const lookLabels = [];
 
@@ -222,7 +230,7 @@ function toggleDoor() {
   let best = null;
   let bestD = 2.8;
   for (const d of doorObjs) {
-    const dist = Math.hypot(p.x - d.pivot.position.x, p.z - d.pivot.position.z);
+    const dist = Math.hypot(p.x - d.wx, p.z - d.wz);
     if (dist < bestD) { bestD = dist; best = d; }
   }
   if (!best) return;
@@ -458,7 +466,28 @@ function buildTown() {
 }
 
 buildLobby();
-buildTown();
+
+const townGroup = new THREE.Group();
+{
+  const sceneStart = scene.children.length;
+  const colStart = colliders.length;
+  buildTown();
+  const added = scene.children.splice(sceneStart, scene.children.length - sceneStart);
+  townGroup.add(...added);
+  townGroup.position.copy(TOWN_OFFSET);
+  townGroup.updateMatrixWorld(true);
+  scene.add(townGroup);
+  for (let i = colStart; i < colliders.length; i++) {
+    colliders[i].min.add(TOWN_OFFSET);
+    colliders[i].max.add(TOWN_OFFSET);
+  }
+  for (const d of doorObjs) {
+    d.wx = d.pivot.position.x + TOWN_OFFSET.x;
+    d.wz = d.pivot.position.z + TOWN_OFFSET.z;
+    d.closedMin.add(TOWN_OFFSET);
+    d.closedMax.add(TOWN_OFFSET);
+  }
+}
 
 const playerRoot = new THREE.Group();
 scene.add(playerRoot);
@@ -740,7 +769,7 @@ function addBot(name, team = null) {
     alive: true,
     weapon: ['pistol', 'ak27', 'bat', 'chair'][idx % 4],
     mesh: makeBlockyAvatar({ shirtColor: BOT_COLORS[idx] }),
-    pos: new THREE.Vector3(SIM_TOWN_SPOTS[idx][0], 0, SIM_TOWN_SPOTS[idx][1]),
+    pos: new THREE.Vector3(TOWN_OFFSET.x + SIM_TOWN_SPOTS[idx][0], 0, TOWN_OFFSET.z + SIM_TOWN_SPOTS[idx][1]),
     yaw: Math.random() * Math.PI * 2,
     nextShot: 0,
     nextThink: 0,
@@ -824,11 +853,11 @@ function deployToHelicopters() {
   player.hp = player.maxHp;
   player.parachuteOpen = false;
   player.vel.set(0, 0, 0);
-  const heliPos = player.team === 'blue' && mode === 'teams' ? new THREE.Vector3(34, LOBBY_Y + 2.2, -26) : new THREE.Vector3(0, LOBBY_Y + 2.2, -26);
-  playerRoot.position.copy(heliPos).add(new THREE.Vector3(0, 0.4, 2));
+  const heliPos = mode === 'teams' ? (player.team === 'blue' ? BLUE_PLANE : RED_PLANE) : FFA_PLANE;
+  playerRoot.position.copy(heliPos).add(new THREE.Vector3(0, 0.3, 1.5));
   vision.vision.yaw = Math.PI;
   vision.applyLook();
-  player.zone = 'lobby';
+  player.zone = 'plane';
   for (const bot of bots) {
     bot.pos.set(heliPos.x + (Math.random() - 0.5) * 3, heliPos.y + 0.4, heliPos.z + 2 + (Math.random() - 0.5) * 3);
     bot.alive = true;
@@ -843,7 +872,7 @@ function deployToHelicopters() {
   }
   sounds.playDeploy();
   toast('🚁 Salta por la compuerta con [E]!');
-  if (ui.zone) ui.zone.textContent = 'Helicóptero de Despliegue';
+  if (ui.zone) ui.zone.textContent = 'Avión de Despliegue (inmune)';
   startRound();
 }
 
@@ -858,7 +887,7 @@ function launchToTown() {
   sounds.startWind();
   bots.forEach((bot, i) => {
     const spot = SIM_TOWN_SPOTS[i % SIM_TOWN_SPOTS.length];
-    bot.pos.set(spot[0] + (Math.random() - 0.5) * 8, 0, spot[1] + (Math.random() - 0.5) * 8);
+    bot.pos.set(TOWN_OFFSET.x + spot[0] + (Math.random() - 0.5) * 8, 0, TOWN_OFFSET.z + spot[1] + (Math.random() - 0.5) * 8);
   });
 }
 
@@ -1182,10 +1211,7 @@ function useAbility() {
   if (ui.ability) ui.ability.textContent = '⚡ [F] ' + spec.name;
 }
 
-const interactables = [
-  { x: 0, y: LOBBY_Y + 2.2, z: -22.4, r: 4.5, label: '🪂 Saltar al Pueblo [E]', kind: 'jump' },
-  { x: 34, y: LOBBY_Y + 2.2, z: -22.4, r: 4.5, label: '🪂 Saltar al Pueblo [E]', kind: 'jump' },
-];
+const interactables = [];
 
 let nearInteract = null;
 function updateInteract() {
@@ -1198,9 +1224,12 @@ function updateInteract() {
       break;
     }
   }
+  if (!nearInteract && player.zone === 'plane') {
+    nearInteract = { label: '🪂 Saltar al Pueblo [E]', kind: 'jump' };
+  }
   if (!nearInteract) {
     for (const d of doorObjs) {
-      const dist = Math.hypot(p.x - d.pivot.position.x, p.z - d.pivot.position.z);
+      const dist = Math.hypot(p.x - d.wx, p.z - d.wz);
       if (dist < 2.4) {
         nearInteract = { label: d.open ? '🚪 Cerrar puerta [F]' : '🚪 Abrir puerta [F]', kind: 'door' };
         break;
@@ -1565,7 +1594,7 @@ function updateBots(dt, now) {
         bot.alive = true;
         bot.hp = 100;
         bot.mesh.visible = true;
-        bot.pos.set((Math.random() - 0.5) * 60, 0, (Math.random() - 0.5) * 60);
+        bot.pos.set(TOWN_OFFSET.x + (Math.random() - 0.5) * 60, 0, TOWN_OFFSET.z + (Math.random() - 0.5) * 60);
       }
       continue;
     }
@@ -1722,34 +1751,45 @@ function drawMinimap() {
   const scale = size / 210;
   mmCtx.clearRect(0, 0, size, size);
   mmCtx.save();
+  const p = playerRoot.position;
   mmCtx.translate(size / 2, size / 2);
   mmCtx.rotate(-vision.vision.yaw);
-  mmCtx.fillStyle = '#6f7d54';
-  mmCtx.fillRect(-100 * scale, -100 * scale, 200 * scale, 200 * scale);
-  mmCtx.fillStyle = '#3b3f45';
-  for (const c of [-75, -25, 25, 75]) {
-    mmCtx.fillRect((c - 6) * scale, -100 * scale, 12 * scale, 200 * scale);
-    mmCtx.fillRect(-100 * scale, (c - 6) * scale, 200 * scale, 12 * scale);
+  const inTown = p.x > 1500;
+  if (inTown) {
+    const ox = TOWN_OFFSET.x - p.x;
+    const oz = TOWN_OFFSET.z - p.z;
+    mmCtx.fillStyle = '#6f7d54';
+    mmCtx.fillRect((ox - 100) * scale, (oz - 100) * scale, 200 * scale, 200 * scale);
+    mmCtx.fillStyle = '#3b3f45';
+    for (const c of [-75, -25, 25, 75]) {
+      mmCtx.fillRect((ox + c - 6) * scale, (oz - 100) * scale, 12 * scale, 200 * scale);
+      mmCtx.fillRect((ox - 100) * scale, (oz + c - 6) * scale, 200 * scale, 12 * scale);
+    }
+    mmCtx.fillStyle = '#4e7a3a';
+    mmCtx.fillRect((ox - 17) * scale, (oz - 17) * scale, 34 * scale, 34 * scale);
+    mmCtx.fillStyle = '#2e3338';
+    mmCtx.beginPath();
+    mmCtx.arc((ox - 8) * scale, (oz + 8) * scale, 6 * scale, 0, Math.PI * 2);
+    mmCtx.fill();
+  } else {
+    const ox = -38 - p.x;
+    const oz = 0 - p.z;
+    mmCtx.fillStyle = '#9aa2ad';
+    mmCtx.fillRect((ox - 20) * scale, (oz - 13) * scale, 40 * scale, 26 * scale);
   }
-  mmCtx.fillStyle = '#4e7a3a';
-  mmCtx.fillRect(-17 * scale, -17 * scale, 34 * scale, 34 * scale);
-  mmCtx.fillStyle = '#2e3338';
-  mmCtx.beginPath();
-  mmCtx.arc(-8 * scale, 8 * scale, 6 * scale, 0, Math.PI * 2);
-  mmCtx.fill();
   const now = performance.now();
   for (const bot of bots) {
     if (!bot.alive || now >= bot.markedUntil) continue;
     mmCtx.fillStyle = isEnemy(bot) ? '#e23b3b' : '#3bd26b';
     mmCtx.beginPath();
-    mmCtx.arc(bot.pos.x * scale, bot.pos.z * scale, 3, 0, Math.PI * 2);
+    mmCtx.arc((bot.pos.x - p.x) * scale, (bot.pos.z - p.z) * scale, 3, 0, Math.PI * 2);
     mmCtx.fill();
   }
   for (const [, remote] of remotes) {
     if (remote.target.zone !== 'town') continue;
     mmCtx.fillStyle = '#3bd26b';
     mmCtx.beginPath();
-    mmCtx.arc(remote.target.x * scale, remote.target.z * scale, 3, 0, Math.PI * 2);
+    mmCtx.arc((remote.target.x - p.x) * scale, (remote.target.z - p.z) * scale, 3, 0, Math.PI * 2);
     mmCtx.fill();
   }
   mmCtx.restore();
