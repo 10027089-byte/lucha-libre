@@ -125,6 +125,8 @@ body.in-death::after { content: ''; position: fixed; inset: 0; z-index: 40; poin
 }
 
 .mode-btn { padding: 9px 15px; border: 1px solid #ffffff55; border-radius: 10px; background: #16263ce8; font-weight: 700; font-size: .78rem; letter-spacing: .01em; }
+.top-btn { padding: 4px 10px; border: 1px solid #8cf5ff66; border-radius: 8px; background: #0f2a33d9; color: #8cf5ff; font-weight: 700; font-size: .72rem; cursor: pointer; }
+.top-btn:hover { background: #16414fd9; }
 .mode-btn:hover { background: #3d6bd6; border-color: #8cf5ff; }
 .shop-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 0; border-top: 1px solid #ffffff20; font-size: .78rem; }
 .shop-row:first-child { border-top: none; }

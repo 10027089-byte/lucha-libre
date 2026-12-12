@@ -23,7 +23,7 @@ const GRAVITY = 22;
 const PARACHUTE_FALL = 4.5;
 
 const ui = {};
-for (const id of ['hud', 'room-count', 'room-status', 'health', 'damage', 'money', 'kills', 'medkits', 'bombs', 'ability', 'ammo', 'mute', 'zone', 'weapon-label', 'round-clock', 'team-score', 'shop-modal', 'shop-title', 'shop-tabs', 'shop-items', 'shop-close', 'quick-bar', 'mode-panel', 'mode-ffa', 'mode-teams', 'simulate-six', 'deploy-countdown', 'hotbar', 'touch-controls', 'move-pad', 'joy-knob', 'minimap', 'damage-vignette', 'damage-indicator', 'crosshair', 'toast', 'podium', 'podium-list', 'podium-next']) {
+for (const id of ['hud', 'room-count', 'room-status', 'health', 'damage', 'money', 'kills', 'medkits', 'bombs', 'ability', 'ammo', 'mute', 'zone', 'weapon-label', 'round-clock', 'team-score', 'shop-modal', 'shop-title', 'shop-tabs', 'shop-items', 'shop-close', 'quick-bar', 'mode-panel', 'mode-ffa', 'mode-teams', 'simulate-16', 'deploy-countdown', 'hotbar', 'touch-controls', 'move-pad', 'joy-knob', 'minimap', 'damage-vignette', 'damage-indicator', 'crosshair', 'toast', 'podium', 'podium-list', 'podium-next']) {
   const el = document.getElementById(id);
   ui[id] = el;
   ui[id.replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = el;
@@ -1264,10 +1264,12 @@ function makeBlockyAvatar(colors = {}, props = {}) {
     const arm = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.7, 0.2), shirt);
     arm.scale.y = armLenScale;
     arm.position.set(side * 0.47 * shoulderScale, 1.49 - 0.35 * armLenScale, 0);
+    arm.name = side < 0 ? 'armL' : 'armR';
     root.add(arm);
     const leg = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.75, 0.24), pants);
     leg.position.set(side * 0.18, 0.37, 0);
     leg.userData.leg = side;
+    leg.name = side < 0 ? 'legL' : 'legR';
     root.add(leg);
   }
   root.traverse((o) => { o.frustumCulled = false; });
@@ -1310,24 +1312,32 @@ async function buildRemoteAvatar(entry) {
 }
 
 const bots = [];
-const SIM_NAMES = ['Rayo', 'Tornado', 'Cóndor', 'Relámpago', 'Titán'];
+const SIM_NAMES = ['Rayo', 'Tornado', 'Cóndor', 'Relámpago', 'Titán', 'Vórtice', 'Furia', 'Sombra', 'Coloso', 'Cometa', 'Puma', 'Trueno', 'Halcón', 'Dinamo', 'Machete'];
 const SIM_TOWN_SPOTS = [
   [-25, 0], [25, 0], [-75, 0], [75, 0],
   [0, -25], [0, 25], [0, -75], [0, 75],
   [-25, -25], [25, 25], [-25, 25], [25, -25],
   [-75, -75], [75, 75], [-75, 75], [75, -75],
 ];
-const BOT_COLORS = [0xd23b3b, 0x3b6bd2, 0x3bd26b, 0xd2b23b, 0x9b3bd2];
+const BOT_COLORS = [0xd23b3b, 0x3b6bd2, 0x3bd26b, 0xd2b23b, 0x9b3bd2, 0xd26b3b, 0x3bd2c4, 0xb23bd2, 0xd23b8a, 0x6bd23b, 0x3b8ad2, 0xd2a23b, 0x8a3bd2, 0x3bd25d, 0xd25d3b];
+const BOT_SKINS = [0xe7b899, 0xc98d5f, 0x8d5a3b, 0xf2d1b0, 0x6b4429];
+const BOT_PANTS = [0x2c2f38, 0x1f2937, 0x3a3226, 0x26323d, 0x372c3d];
+const BOT_COVER = [[25, 25], [-25, 25], [25, -25], [-25, -25], [75, 25], [-75, -25], [25, 75], [-25, -75], [31, -14], [-31, 14], [14, 31], [-14, -31], [69, 69], [-69, -69], [81, -25], [-81, 25], [0, -30], [0, 30], [-50, -50], [50, 50]];
 
 function addBot(name, team = null) {
   const idx = bots.length % SIM_NAMES.length;
+  const mesh = makeBlockyAvatar({
+    shirtColor: BOT_COLORS[idx],
+    skinColor: BOT_SKINS[(idx * 3 + 1) % BOT_SKINS.length],
+    pantsColor: BOT_PANTS[(idx * 2 + 1) % BOT_PANTS.length],
+  });
   const bot = {
     name: name ?? SIM_NAMES[idx],
     team: team ?? (mode === 'teams' ? (bots.length % 2 === 0 ? 'blue' : 'red') : null),
     hp: 100,
     alive: true,
-    weapon: ['pistol', 'ak27', 'bat', 'chair'][idx % 4],
-    mesh: makeBlockyAvatar({ shirtColor: BOT_COLORS[idx] }),
+    weapon: 'ak27',
+    mesh,
     pos: new THREE.Vector3(TOWN_OFFSET.x + SIM_TOWN_SPOTS[idx][0], 0, TOWN_OFFSET.z + SIM_TOWN_SPOTS[idx][1]),
     yaw: Math.random() * Math.PI * 2,
     nextShot: 0,
@@ -1338,7 +1348,44 @@ function addBot(name, team = null) {
     markedUntil: 0,
     engaged: false,
     marker: null,
+    // --- IA Pro ---
+    ammo: { ak27: 30, pistol: 12 },
+    slot: 'ak27',
+    burstLeft: 0,
+    zone: 'town',
+    dropAt: 0,
+    target: null,
+    targetIsPlayer: false,
+    lastKnown: new THREE.Vector3(),
+    lastSeenAt: -999999,
+    seesPlayer: false,
+    grenadeCd: 0,
+    healUntil: 0,
+    nextHealTick: 0,
+    reloadAt: 0,
+    hitAt: 0,
+    jumpCd: 0,
+    jumpUntil: 0,
+    dashCd: 0,
+    dashUntil: 0,
+    dashDir: { x: 0, z: 0 },
+    heli: null,
+    heliSeat: -1,
+    heliUntil: 0,
+    speedMul: 0.85 + Math.random() * 0.3,
+    accuracyMul: 0.7 + Math.random() * 0.5,
+    walkT: Math.random() * 10,
+    legL: null,
+    legR: null,
+    armL: null,
+    armR: null,
   };
+  mesh.traverse((o) => {
+    if (o.name === 'legL') bot.legL = o;
+    else if (o.name === 'legR') bot.legR = o;
+    else if (o.name === 'armL') bot.armL = o;
+    else if (o.name === 'armR') bot.armR = o;
+  });
   scene.add(bot.mesh);
   bots.push(bot);
   return bot;
@@ -1469,19 +1516,41 @@ function respawnPlayer() {
   deployToHelicopters();
 }
 
-function simulateSixPlayers() {
-  if (bots.length < 5) {
-    for (let i = bots.length; i < 5; i++) {
-      const team = mode === 'teams' ? (i % 2 === 0 ? 'blue' : 'red') : null;
-      addBot(null, team);
-    }
-    const ring = [[2.2, 2.2], [-2.2, 2.2], [2.2, -2.2], [-2.2, -2.2], [0, 3]];
-    bots.forEach((bot, i) => {
-      bot.pos.set(SPAWN.x + ring[i][0], LOBBY_Y, SPAWN.z + ring[i][1]);
-    });
-    toast('👥 6 luchadores listos. ¡Preparando despliegue!');
+function clearBots() {
+  for (const bot of bots) {
+    if (bot.heli && bot.heliSeat >= 0 && bot.heliSeat < bot.heli.seats.length) bot.heli.seats[bot.heliSeat] = null;
+    scene.remove(bot.mesh);
   }
-  startDeployCountdown();
+  bots.length = 0;
+  if (ui.roomCount) ui.roomCount.textContent = (1 + remotes.size) + '/16';
+}
+
+function spawnProBots() {
+  clearBots();
+  const count = Math.max(0, Math.min(15, 16 - 1 - remotes.size));
+  for (let i = 0; i < count; i++) {
+    const team = mode === 'teams' ? (i < 8 ? 'blue' : 'red') : null;
+    addBot(null, team);
+  }
+  const now = performance.now();
+  bots.forEach((bot, i) => {
+    const plane = mode === 'teams' ? deployPlanes[bot.team === 'blue' ? 'blue' : 'red'] : deployPlanes.ffa;
+    bot.zone = 'plane';
+    bot.dropAt = now + 1200 + i * 220;
+    bot.pos.set(plane.body.position.x + (Math.random() - 0.5) * 2.5, plane.body.position.y + 0.3, plane.body.position.z + 1.2 + (Math.random() - 0.5) * 2.4);
+    bot.mesh.visible = true;
+  });
+}
+
+function toggleSimulate16() {
+  if (bots.length > 0) {
+    clearBots();
+    toast('🤖 Bots simulados retirados de la sala');
+    return;
+  }
+  spawnProBots();
+  toast('🤖 Sala llena: tú + 15 bots Pro IA');
+  if (!fightOpen && !deployCountdown.active) startDeployCountdown();
 }
 
 function ensureBots() {
@@ -1507,7 +1576,7 @@ function chooseMode(m) {
 
 if (ui.modeFfa) ui.modeFfa.addEventListener('click', () => chooseMode('ffa'));
 if (ui.modeTeams) ui.modeTeams.addEventListener('click', () => chooseMode('teams'));
-if (ui.simulateSix) ui.simulateSix.addEventListener('click', simulateSixPlayers);
+if (ui['simulate-16']) ui['simulate-16'].addEventListener('click', toggleSimulate16);
 
 let activeAbility = null;
 function damagePlayer(amount, fromPos = null) {
@@ -1660,25 +1729,33 @@ function isEnemy(bot) {
   return bot.team !== player.team;
 }
 
-function damageBot(bot, dmg) {
+function damageBot(bot, dmg, killerBot = null) {
   if (!bot.alive) return;
   bot.hp -= dmg;
+  bot.hitAt = performance.now();
   if (bot.hp <= 0) {
     bot.alive = false;
     bot.mesh.visible = false;
-    player.kills += 1;
-    profile.money += 100 * (activeAbility?.id === 'magnet' && performance.now() < activeAbility.until ? 2 : 1);
-    queueSave();
-    sounds.playBell();
-    toast('💥 Eliminaste a ' + bot.name + ' (+$100)');
-    try {
-      Boxity.submitScore(profile.kills);
-      Boxity.reportStats({ kills: profile.kills, money: profile.money });
-    } catch (err) {
-      console.warn('[Boxity]', err);
+    if (bot.heli && bot.heliSeat >= 0 && bot.heliSeat < bot.heli.seats.length) bot.heli.seats[bot.heliSeat] = null;
+    bot.heli = null;
+    bot.heliSeat = -1;
+    if (killerBot) {
+      killerBot.roundKills += 1;
+    } else {
+      player.kills += 1;
+      profile.money += 100 * (activeAbility?.id === 'magnet' && performance.now() < activeAbility.until ? 2 : 1);
+      queueSave();
+      sounds.playBell();
+      toast('💥 Eliminaste a ' + bot.name + ' (+$100)');
+      try {
+        Boxity.submitScore(profile.kills);
+        Boxity.reportStats({ kills: profile.kills, money: profile.money });
+      } catch (err) {
+        console.warn('[Boxity]', err);
+      }
+      updateHotbar();
     }
     bot.respawnAt = performance.now() + 6000;
-    updateHotbar();
   }
 }
 
@@ -1763,7 +1840,7 @@ function detonateC4() {
   proj.done = true;
 }
 
-function explode(pos, dmg, radius) {
+function explode(pos, dmg, radius, killerBot = null) {
   sounds.playExplosion();
   spawnParticles(pos, 0xffa03a, 26, 9, 0.14, 0.7);
   spawnParticles(pos, 0x555555, 16, 4, 0.22, 1.2);
@@ -1774,7 +1851,7 @@ function explode(pos, dmg, radius) {
   for (const bot of bots) {
     if (!bot.alive) continue;
     const d = bot.pos.distanceTo(pos);
-    if (d < radius) damageBot(bot, dmg * (1 - d / radius));
+    if (d < radius) damageBot(bot, dmg * (1 - d / radius), killerBot);
   }
   for (const h of flyHelis) {
     if (!h.combat || !h.alive) continue;
@@ -1889,7 +1966,7 @@ function cameraReadout() {
 
 function statusText() {
   if (deployCountdown.active) return '⏳ Iniciando partida...';
-  if (!fightOpen) return '⏳ Esperando jugadores: ' + (bots.length + 1) + '/6 mínimo (👥 Simular 6 Jugadores)';
+  if (!fightOpen) return '⏳ Esperando jugadores: ' + (bots.length + 1 + remotes.size) + '/16 (🤖 Simular 16 Jugadores)';
   return '🔥 ¡Combate abierto!';
 }
 
@@ -2260,6 +2337,311 @@ function updatePlayer(dt, now) {
   if (attackHeld && equipped.kind === 'gun' && equipped.spec?.auto) shoot();
 }
 
+function botEnemies(bot) {
+  const list = [];
+  if (!player.dying && player.zone === 'town' && (mode !== 'teams' || player.team !== bot.team)) {
+    list.push({ pos: playerRoot.position, isPlayer: true });
+  }
+  for (const other of bots) {
+    if (other === bot || !other.alive || other.zone !== 'town') continue;
+    if (mode === 'teams' && other.team === bot.team) continue;
+    list.push({ pos: other.pos, isPlayer: false, bot: other });
+  }
+  return list;
+}
+
+const botRay = new THREE.Raycaster();
+function botHasLOS(from, to) {
+  const dir = new THREE.Vector3().subVectors(to, from);
+  const dist = dir.length();
+  if (dist < 1) return true;
+  botRay.set(from, dir.normalize());
+  botRay.near = 0.1;
+  botRay.far = Math.max(0.2, dist - 0.6);
+  return botRay.intersectObject(townGroup, true).length === 0;
+}
+
+function nearestCover(bot) {
+  let best = null;
+  let bestD = Infinity;
+  for (const [cx, cz] of BOT_COVER) {
+    const wx = TOWN_OFFSET.x + cx;
+    const wz = TOWN_OFFSET.z + cz;
+    const d = Math.hypot(wx - bot.pos.x, wz - bot.pos.z);
+    if (d < bestD) { bestD = d; best = { x: wx, z: wz }; }
+  }
+  return best;
+}
+
+function moveBotAxis(bot, d, axis) {
+  if (!d) return;
+  const r = 0.4;
+  const nx = axis === 'x' ? bot.pos.x + d : bot.pos.x;
+  const nz = axis === 'z' ? bot.pos.z + d : bot.pos.z;
+  for (const col of colliders) {
+    if (nx + r > col.min.x && nx - r < col.max.x && nz + r > col.min.z && nz - r < col.max.z && col.max.y > 0.3 && col.min.y < 1.7) {
+      return;
+    }
+  }
+  if (axis === 'x') bot.pos.x = THREE.MathUtils.clamp(nx, TOWN_OFFSET.x - 92, TOWN_OFFSET.x + 92);
+  else bot.pos.z = THREE.MathUtils.clamp(nz, TOWN_OFFSET.z - 92, TOWN_OFFSET.z + 92);
+}
+
+function throwBotGrenade(bot, now) {
+  bot.grenadeCd = now + 9000;
+  const mesh = buildItemModel('grenade');
+  const from = bot.pos.clone().add(new THREE.Vector3(0, 1.6, 0));
+  mesh.position.copy(from);
+  scene.add(mesh);
+  const to = bot.lastKnown.clone().add(new THREE.Vector3(0, 0.3, 0));
+  const dist = from.distanceTo(to);
+  const vel = new THREE.Vector3().subVectors(to, from).normalize().multiplyScalar(Math.min(16, 6 + dist * 0.45));
+  vel.y = Math.max(4, dist * 0.35);
+  projectiles.push({ mesh, kind: 'grenade', vel, bornAt: now, fuse: 2500, done: false, killerBot: bot });
+}
+
+function botThink(bot, now) {
+  bot.strafe = Math.random() < 0.5 ? 1 : -1;
+  const enemies = botEnemies(bot);
+  const eye = bot.pos.clone().add(new THREE.Vector3(0, 1.55, 0));
+  let best = null;
+  let bestD = Infinity;
+  for (const e of enemies) {
+    const d = bot.pos.distanceTo(e.pos);
+    if (d < bestD && d < 65 && botHasLOS(eye, e.pos.clone().add(new THREE.Vector3(0, 1.3, 0)))) {
+      bestD = d;
+      best = e;
+    }
+  }
+  bot.target = best;
+  bot.targetIsPlayer = best ? best.isPlayer : false;
+  bot.seesPlayer = Boolean(best);
+  if (best) {
+    bot.lastKnown.copy(best.pos);
+    bot.lastSeenAt = now;
+  }
+  if (!bot.heli) {
+    if (bot.hp < 38 && now > bot.healUntil && (!best || bestD > 9)) {
+      bot.healUntil = now + 2600;
+      bot.slot = 'heal';
+    } else if (bot.slot === 'heal' && now > bot.healUntil) {
+      bot.slot = bot.ammo.ak27 > 0 ? 'ak27' : 'pistol';
+    }
+    if (bot.slot === 'pistol' && bot.ammo.pistol <= 0) {
+      bot.slot = 'melee';
+      bot.reloadAt = now + 2200;
+    }
+    if (bot.reloadAt && now >= bot.reloadAt) {
+      bot.ammo.ak27 = 30;
+      bot.reloadAt = 0;
+      if (bot.slot !== 'heal') bot.slot = 'ak27';
+    }
+    if (!bot.seesPlayer && now - bot.lastSeenAt < 2600 && now >= bot.grenadeCd && bot.pos.distanceTo(bot.lastKnown) < 34) {
+      throwBotGrenade(bot, now);
+    }
+    if (mode === 'teams' && Math.random() < 0.05) {
+      for (const p of padObjs) {
+        const h = p.heli;
+        if (!h.alive || bot.pos.distanceTo(h.body.position) > 42) continue;
+        const seat = h.seats.findIndex((s) => s == null);
+        if (seat < 0) continue;
+        h.seats[seat] = 1;
+        bot.heli = h;
+        bot.heliSeat = seat;
+        bot.heliUntil = now + 14000 + Math.random() * 10000;
+        break;
+      }
+    }
+  }
+}
+
+function botShoot(bot, dt, now) {
+  const t = bot.target;
+  if (!t || !bot.seesPlayer || bot.slot === 'heal') return;
+  if (bot.targetIsPlayer) {
+    if (player.dying || player.zone !== 'town') { bot.target = null; return; }
+  } else if (!t.bot.alive) {
+    bot.target = null;
+    return;
+  }
+  const tPos = bot.targetIsPlayer ? playerRoot.position : t.bot.pos;
+  const dist = bot.pos.distanceTo(tPos);
+  const eye = bot.pos.clone().add(new THREE.Vector3(0, 1.55, 0));
+  if (bot.slot === 'melee') {
+    if (dist < 2.2 && now >= bot.nextShot) {
+      bot.nextShot = now + 650;
+      if (dist < 45) sounds.playMelee(false);
+      if (bot.targetIsPlayer) damagePlayer(13, bot.pos);
+      else damageBot(t.bot, 18, bot);
+    }
+    return;
+  }
+  if (now < bot.nextShot) return;
+  if (bot.burstLeft <= 0) {
+    bot.burstLeft = bot.slot === 'ak27' ? 3 + Math.floor(Math.random() * 4) : 1;
+    bot.nextShot = now + (bot.slot === 'ak27' ? 350 + Math.random() * 450 : 500 + Math.random() * 400);
+    return;
+  }
+  bot.nextShot = now + (bot.slot === 'ak27' ? 110 : 320);
+  bot.burstLeft--;
+  if (bot.ammo[bot.slot] <= 0) { bot.burstLeft = 0; return; }
+  const to = tPos.clone().add(new THREE.Vector3(0, 1.3, 0));
+  if (!botHasLOS(eye, to)) { bot.seesPlayer = false; return; }
+  bot.ammo[bot.slot]--;
+  spawnTracer(eye, to, 0xff8866);
+  const specId = bot.slot === 'ak27' ? 'ak27' : 'pistol';
+  if (dist < 48 && Math.random() < 0.55) sounds.playShot(specId);
+  let moving = true;
+  if (bot.targetIsPlayer && player.vel) moving = Math.hypot(player.vel.x ?? 0, player.vel.z ?? 0) > 4;
+  const accuracy = Math.max(0.15, (1 - dist / 75) * (bot.accuracyMul ?? 1) * (moving ? 0.75 : 1));
+  if (Math.random() < accuracy * 0.55) {
+    if (bot.targetIsPlayer) damagePlayer(bot.slot === 'ak27' ? 8 : 5, bot.pos);
+    else damageBot(t.bot, (bot.slot === 'ak27' ? 8 : 5) * 1.4, bot);
+  }
+}
+
+function animateBot(bot, dt, now, speed, engaging) {
+  const walk = Math.min(1, speed / 4.5);
+  bot.walkT += dt * (6 + walk * 8) * Math.max(0.25, walk);
+  const sw = Math.sin(bot.walkT) * 0.55 * walk;
+  if (bot.legL) bot.legL.rotation.x = sw;
+  if (bot.legR) bot.legR.rotation.x = -sw;
+  const lerpK = Math.min(1, dt * 8);
+  if (bot.armL) bot.armL.rotation.x = THREE.MathUtils.lerp(bot.armL.rotation.x, engaging ? -1.15 : -sw * 0.7, lerpK);
+  if (bot.armR) bot.armR.rotation.x = THREE.MathUtils.lerp(bot.armR.rotation.x, engaging ? -1.3 : sw * 0.7, lerpK);
+}
+
+function updateBotHeli(bot, dt, now) {
+  const h = bot.heli;
+  if (!h || !h.alive) {
+    if (h && bot.heliSeat >= 0 && bot.heliSeat < h.seats.length) h.seats[bot.heliSeat] = null;
+    if (h) bot.pos.set(h.body.position.x, 0.1, h.body.position.z);
+    bot.heli = null;
+    bot.heliSeat = -1;
+    return;
+  }
+  if (bot.heliSeat === 0) {
+    h.engine = 1;
+    const dx = playerRoot.position.x - h.body.position.x;
+    const dz = playerRoot.position.z - h.body.position.z;
+    const dist = Math.hypot(dx, dz) || 1;
+    const desiredYaw = Math.atan2(-dx, -dz);
+    let dyaw = desiredYaw - h.yaw;
+    while (dyaw > Math.PI) dyaw -= Math.PI * 2;
+    while (dyaw < -Math.PI) dyaw += Math.PI * 2;
+    h.yaw += THREE.MathUtils.clamp(dyaw, -1.2 * dt, 1.2 * dt);
+    h.speed += ((dist > 25 ? 13 : 0) - h.speed) * Math.min(1, dt * 1.2);
+    h.vy += ((22 - h.body.position.y) * 0.4 - h.vy) * Math.min(1, dt * 2);
+    const fx = -Math.sin(h.yaw);
+    const fz = -Math.cos(h.yaw);
+    h.body.position.x = THREE.MathUtils.clamp(h.body.position.x + fx * h.speed * dt, TOWN_OFFSET.x - 92, TOWN_OFFSET.x + 92);
+    h.body.position.z = THREE.MathUtils.clamp(h.body.position.z + fz * h.speed * dt, TOWN_OFFSET.z - 92, TOWN_OFFSET.z + 92);
+    h.body.position.y = THREE.MathUtils.clamp(h.body.position.y + h.vy * dt, 2, 60);
+    h.tilt.pitch = THREE.MathUtils.lerp(h.tilt.pitch, (-h.speed / 24) * 0.2, Math.min(1, dt * 3));
+    h.tilt.roll = THREE.MathUtils.lerp(h.tilt.roll, 0, Math.min(1, dt * 3));
+    h.body.rotation.set(h.tilt.pitch, h.yaw, h.tilt.roll, 'YXZ');
+  } else {
+    h.engine = Math.max(h.engine, 0.6);
+  }
+  bot.pos.copy(h.body.position).add(heliSeatOffset(h, bot.heliSeat));
+  bot.mesh.position.copy(bot.pos);
+  bot.mesh.rotation.y = h.yaw + Math.PI;
+  if (bot.legL) bot.legL.rotation.x = 0.35;
+  if (bot.legR) bot.legR.rotation.x = 0.35;
+  if (now >= bot.nextThink) {
+    bot.nextThink = now + 500;
+    botThink(bot, now);
+  }
+  if (bot.target && bot.seesPlayer) botShoot(bot, dt, now);
+  if (bot.heliSeat !== 0 && now >= bot.heliUntil) {
+    h.seats[bot.heliSeat] = null;
+    const side = new THREE.Vector3(Math.cos(h.yaw), 0, -Math.sin(h.yaw)).multiplyScalar(4.5);
+    bot.pos.set(h.body.position.x + side.x, 0.1, h.body.position.z + side.z);
+    bot.heli = null;
+    bot.heliSeat = -1;
+  }
+}
+
+function botAct(bot, dt, now) {
+  let moveX = 0;
+  let moveZ = 0;
+  let engaging = false;
+  let speed = 0;
+  const healActive = bot.slot === 'heal' && now < bot.healUntil;
+  const t = bot.target;
+  const tPos = t ? (bot.targetIsPlayer ? playerRoot.position : t.bot.pos) : null;
+  if (healActive) {
+    const c = nearestCover(bot);
+    if (c) {
+      const dx = c.x - bot.pos.x;
+      const dz = c.z - bot.pos.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 2) { moveX = dx / d; moveZ = dz / d; speed = 5.2; }
+    }
+  } else if (tPos && bot.seesPlayer) {
+    engaging = true;
+    const dx = tPos.x - bot.pos.x;
+    const dz = tPos.z - bot.pos.z;
+    const dist = Math.hypot(dx, dz) || 1;
+    bot.yaw = Math.atan2(dx, dz);
+    const nx = dx / dist;
+    const nz = dz / dist;
+    const desired = bot.slot === 'melee' ? (dist > 1.6 ? 5 : 0) : dist > 16 ? 4.6 : dist < 7 ? -2.6 : 0;
+    moveX = nx * desired - nz * bot.strafe * 2.4;
+    moveZ = nz * desired + nx * bot.strafe * 2.4;
+    speed = Math.min(6, Math.hypot(moveX, moveZ));
+    if (now - bot.hitAt < 700 && now >= bot.dashCd) {
+      bot.dashCd = now + 2600;
+      bot.dashUntil = now + 380;
+      bot.dashDir = { x: -nz * bot.strafe, z: nx * bot.strafe };
+    }
+    if (now >= bot.jumpCd && Math.random() < 0.015) {
+      bot.jumpCd = now + 1800 + Math.random() * 1600;
+      bot.jumpUntil = now + 550;
+    }
+  } else if (tPos) {
+    const dx = tPos.x - bot.pos.x;
+    const dz = tPos.z - bot.pos.z;
+    const dist = Math.hypot(dx, dz) || 1;
+    if (dist > 3) {
+      moveX = dx / dist;
+      moveZ = dz / dist;
+      speed = 5.2;
+      bot.yaw = Math.atan2(dx, dz);
+    }
+  } else {
+    bot.yaw += Math.sin(now * 0.0004 + bots.indexOf(bot)) * dt * 0.7;
+    moveX = Math.sin(bot.yaw) * 2.2;
+    moveZ = Math.cos(bot.yaw) * 2.2;
+    speed = 2.2;
+  }
+  if (bot.dashUntil && now < bot.dashUntil) {
+    moveX = bot.dashDir.x * 9;
+    moveZ = bot.dashDir.z * 9;
+    speed = 9;
+  } else {
+    bot.dashUntil = 0;
+  }
+  if (speed > 0.01) {
+    const n = Math.max(0.001, Math.hypot(moveX, moveZ));
+    const stepLen = Math.min(speed, 6) * (bot.speedMul ?? 1) * dt;
+    moveBotAxis(bot, (moveX / n) * stepLen, 'x');
+    moveBotAxis(bot, (moveZ / n) * stepLen, 'z');
+  }
+  bot.pos.y = 0;
+  let hopY = 0.1;
+  if (bot.jumpUntil && now < bot.jumpUntil) hopY = 0.1 + Math.abs(Math.sin(((bot.jumpUntil - now) / 550) * Math.PI)) * 0.9;
+  else bot.jumpUntil = 0;
+  bot.mesh.position.set(bot.pos.x, hopY, bot.pos.z);
+  bot.mesh.rotation.y = bot.yaw;
+  animateBot(bot, dt, now, speed, engaging);
+  botShoot(bot, dt, now);
+  if (healActive && now >= bot.nextHealTick) {
+    bot.nextHealTick = now + 400;
+    bot.hp = Math.min(100, bot.hp + 6);
+  }
+}
+
 function updateBots(dt, now) {
   for (const bot of bots) {
     if (!bot.alive) {
@@ -2267,44 +2649,36 @@ function updateBots(dt, now) {
         bot.alive = true;
         bot.hp = 100;
         bot.mesh.visible = true;
-        bot.pos.set(TOWN_OFFSET.x + (Math.random() - 0.5) * 60, 0, TOWN_OFFSET.z + (Math.random() - 0.5) * 60);
+        bot.zone = 'town';
+        bot.heli = null;
+        bot.heliSeat = -1;
+        bot.ammo = { ak27: 30, pistol: 12 };
+        bot.slot = 'ak27';
+        bot.burstLeft = 0;
+        bot.reloadAt = 0;
+        bot.pos.set(TOWN_OFFSET.x + (Math.random() - 0.5) * 90, 0, TOWN_OFFSET.z + (Math.random() - 0.5) * 90);
       }
       continue;
     }
-    if (now >= bot.nextThink) {
-      bot.nextThink = now + 400 + Math.random() * 600;
-      bot.strafe = Math.random() < 0.5 ? 1 : -1;
-      bot.engaged = !player.dying && player.zone === 'town' && bot.pos.distanceTo(playerRoot.position) < 55 && isEnemy(bot);
-    }
-    if (bot.engaged) {
-      const dir = new THREE.Vector3().subVectors(playerRoot.position, bot.pos);
-      dir.y = 0;
-      const dist = dir.length();
-      dir.normalize();
-      bot.yaw = Math.atan2(dir.x, dir.z);
-      const desired = dist > 14 ? 4.4 : dist < 7 ? -2.4 : 0;
-      bot.pos.x += (dir.x * desired - dir.z * bot.strafe * 2) * dt;
-      bot.pos.z += (dir.z * desired + dir.x * bot.strafe * 2) * dt;
-      if (now >= bot.nextShot) {
-        bot.nextShot = now + 700 + Math.random() * 900;
-        const from = bot.pos.clone().add(new THREE.Vector3(0, 1.5, 0));
-        const to = playerRoot.position.clone().add(new THREE.Vector3(0, 1.4, 0));
-        spawnTracer(from, to, 0xff8866);
-        sounds.playShot(bot.weapon === 'ak27' ? 'ak27' : 'pistol');
-        const accuracy = Math.max(0.18, 1 - dist / 70);
-        if (Math.random() < accuracy * 0.5) {
-          damagePlayer(bot.weapon === 'ak27' ? 9 : bot.weapon === 'pistol' ? 6 : 12, bot.pos);
-        }
+    if (bot.zone === 'plane') {
+      if (now >= bot.dropAt) {
+        const spot = SIM_TOWN_SPOTS[bots.indexOf(bot) % SIM_TOWN_SPOTS.length];
+        bot.pos.set(TOWN_OFFSET.x + spot[0] + (Math.random() - 0.5) * 8, 0, TOWN_OFFSET.z + spot[1] + (Math.random() - 0.5) * 8);
+        bot.zone = 'town';
+      } else {
+        bot.mesh.position.copy(bot.pos);
+        continue;
       }
-    } else {
-      bot.yaw += Math.sin(now * 0.0004 + bots.indexOf(bot)) * dt * 0.6;
-      bot.pos.x += Math.sin(bot.yaw) * 2 * dt;
-      bot.pos.z += Math.cos(bot.yaw) * 2 * dt;
     }
-    bot.pos.x = THREE.MathUtils.clamp(bot.pos.x, -85, 85);
-    bot.pos.z = THREE.MathUtils.clamp(bot.pos.z, -85, 85);
-    bot.mesh.position.copy(bot.pos);
-    bot.mesh.rotation.y = bot.yaw;
+    if (bot.heli) {
+      updateBotHeli(bot, dt, now);
+      continue;
+    }
+    if (now >= bot.nextThink) {
+      bot.nextThink = now + 350 + Math.random() * 500;
+      botThink(bot, now);
+    }
+    botAct(bot, dt, now);
   }
 }
 
@@ -2339,7 +2713,7 @@ function updateProjectiles(dt, now) {
         spawnParticles(proj.mesh.position, 0xff7733, 18, 4, 0.12, 1);
         sounds.playExplosion();
       } else {
-        explode(proj.mesh.position, 90, 7);
+        explode(proj.mesh.position, 90, 7, proj.killerBot ?? null);
       }
       proj.done = true;
       scene.remove(proj.mesh);
