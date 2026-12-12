@@ -1773,7 +1773,6 @@ function frameUpdate(dt, now) {
   updateEffects(dt);
   updateRemotes(dt);
   updateInteract();
-  updateLocalBody(dt);
   vision.update(dt, now);
 
   hudTimer -= dt;
@@ -2161,46 +2160,6 @@ if (fightPad) {
 
 // ---------- Boot ----------
 let localAvatarSpec = null;
-let localBody = null;
-let localWalkT = 0;
-
-function buildLocalBody() {
-  Boxity.createCharacter(player.outfit ?? null).then((model) => {
-    if (!model || !model.isObject3D) model = makeBlockyAvatar(Boxity.getAppearance() ?? {}, localAvatarSpec?.proportions ?? {});
-    applyProportionsHeight(model, localAvatarSpec?.proportions ?? {});
-    model.traverse((o) => {
-      if (o.name && /head|cara|face/i.test(o.name)) o.visible = false;
-      o.frustumCulled = false;
-      o.castShadow = false;
-    });
-    playerRoot.add(model);
-    localBody = model;
-  }).catch((err) => {
-    console.warn('[Boxity] local body', err);
-    try {
-      const model = makeBlockyAvatar(Boxity.getAppearance() ?? {}, localAvatarSpec?.proportions ?? {});
-      applyProportionsHeight(model, localAvatarSpec?.proportions ?? {});
-      model.traverse((o) => {
-        if (o.name && /head|cara|face/i.test(o.name)) o.visible = false;
-        o.frustumCulled = false;
-      });
-      playerRoot.add(model);
-      localBody = model;
-    } catch {}
-  });
-}
-
-function updateLocalBody(dt) {
-  if (!localBody) return;
-  localBody.rotation.y = vision.vision.yaw + Math.PI;
-  const moving = keys.has('keyw') || keys.has('keya') || keys.has('keys') || keys.has('keyd') || touchMove.active;
-  const sprinting = (keys.has('shiftleft') || keys.has('shiftright')) && moving;
-  localWalkT += dt * (moving ? (sprinting ? 13 : 9) : 0);
-  const swing = moving ? Math.sin(localWalkT) * (sprinting ? 0.7 : 0.45) : 0;
-  localBody.traverse((o) => {
-    if (o.userData?.leg) o.rotation.x = swing * o.userData.leg;
-  });
-}
 
 function startEngine() {
   if (startEngine.done) return;
@@ -2217,7 +2176,6 @@ function startEngine() {
       const palette = { ...Boxity.getAppearance() };
       if (spec.skinTextureUrl) palette.skinTexture = spec.skinTextureUrl;
       vision.rig.setPalette(palette);
-      buildLocalBody();
     }).catch((err) => console.warn('[Boxity] avatar spec', err));
   } catch (err) {
     console.warn('[Boxity] avatar spec', err);
