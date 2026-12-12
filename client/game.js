@@ -283,7 +283,7 @@ function tryBoardHeli() {
   player.aiming = false;
   player.attackHeli = true;
   if (seat === 0) toast('🚁 ¡Piloto! W/S acelerar · A/D girar · Espacio subir · C bajar · F salir');
-  else toast('🚁 Pasajero a bordo · dispara por los lados · F para saltar');
+  else toast('🚁 Pasajero a bordo · sin disparar dentro · F para saltar');
   return true;
 }
 
@@ -1347,6 +1347,14 @@ function killPlayer() {
 function shoot() {
   const now = performance.now();
   if (player.dying || now < player.lastShotAt || now < player.reloadUntil) return;
+  const mounted = player.heli || player.zone === 'plane';
+  if (mounted && player.activeSlot !== 3) {
+    if (!player.blockedFireToastAt || now - player.blockedFireToastAt > 2500) {
+      player.blockedFireToastAt = now;
+      toast('🚫 Sin disparar a bordo · sáltate con [F] para atacar');
+    }
+    return;
+  }
   if (player.activeSlot === 4) {
     useExplosive();
     return;
