@@ -102,8 +102,8 @@ export function createFirstPersonRig(camera, palette = null, hooks = {}) {
     slideTilt: 0,
   };
 
-  const HIP_GUN = { pos: new THREE.Vector3(0.2, -0.24, -0.42), rot: new THREE.Euler(0, 0.1, 0) };
-  const ADS_GUN = { pos: new THREE.Vector3(0, -0.15, -0.32), rot: new THREE.Euler(0, 0, 0) };
+  const HIP_GUN = { pos: new THREE.Vector3(0.22, -0.27, -0.56), rot: new THREE.Euler(0, 0.1, 0) };
+  const ADS_GUN = { pos: new THREE.Vector3(0, -0.125, -0.46), rot: new THREE.Euler(0, 0, 0) };
   const HIP_MELEE = { pos: new THREE.Vector3(0.24, -0.28, -0.5), rot: new THREE.Euler(0.15, -0.25, 0.1) };
   const HIP_ITEM = { pos: new THREE.Vector3(0.18, -0.26, -0.42), rot: new THREE.Euler(0.1, 0.15, 0) };
 

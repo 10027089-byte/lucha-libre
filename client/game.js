@@ -214,6 +214,22 @@ function buildDeployPlane(key, pos, colorBody) {
     max: new THREE.Vector3(pos.x + 2.5, pos.y + 0.2, pos.z + 3.3),
   };
   colliders.push(h.floor);
+  // bordes sólidos para no caerse del avión por accidente (se sale con [E])
+  h.walls = [];
+  const wallDefs = [
+    [5.2, 0.9, 0.3, pos.x, pos.y + 0.65, pos.z - 3.25],
+    [5.2, 0.9, 0.3, pos.x, pos.y + 0.65, pos.z + 3.25],
+    [0.3, 0.9, 6.8, pos.x - 2.45, pos.y + 0.65, pos.z],
+    [0.3, 0.9, 6.8, pos.x + 2.45, pos.y + 0.65, pos.z],
+  ];
+  for (const [w, hh, d, x, y, z] of wallDefs) {
+    const c = {
+      min: new THREE.Vector3(x - w / 2, y - hh / 2, z - d / 2),
+      max: new THREE.Vector3(x + w / 2, y + hh / 2, z + d / 2),
+    };
+    colliders.push(c);
+    h.walls.push(c);
+  }
   deployPlanes[key] = h;
   heliRotors.push(h);
 }
@@ -226,9 +242,12 @@ function setPlanesForMode() {
     const P = deployPlanes[key];
     const on = mode === 'teams' ? key !== 'ffa' : key === 'ffa';
     P.body.visible = on;
-    const ci = colliders.indexOf(P.floor);
-    if (on && ci < 0) colliders.push(P.floor);
-    else if (!on && ci >= 0) colliders.splice(ci, 1);
+    const collidersToToggle = [P.floor, ...(P.walls ?? [])];
+    for (const c of collidersToToggle) {
+      const ci = colliders.indexOf(c);
+      if (on && ci < 0) colliders.push(c);
+      else if (!on && ci >= 0) colliders.splice(ci, 1);
+    }
   }
 }
 
@@ -240,25 +259,7 @@ const HELI_SEATS = [
   { x: 0.95, y: 1.35, z: 0.9 },
 ];
 const flyHelis = [];
-function buildFlyHeli(id, lx, lz, colorBody) {
-  const h = makeHeli(scene, TOWN_OFFSET.x + lx, 0.9, TOWN_OFFSET.z + lz, colorBody);
-  h.id = id;
-  h.yaw = Math.random() * Math.PI * 2;
-  h.speed = 0;
-  h.vy = 0;
-  h.tilt = { pitch: 0, roll: 0 };
-  h.engine = 0;
-  h.seats = HELI_SEATS.map(() => null);
-  h.body.rotation.y = h.yaw;
-  h.heliCol = { min: new THREE.Vector3(), max: new THREE.Vector3() };
-  colliders.push(h.heliCol);
-  syncHeliCollider(h);
-  flyHelis.push(h);
-  heliRotors.push(h);
-  return h;
-}
-buildFlyHeli('heli-a', 34, 34, 0x3da66b);
-buildFlyHeli('heli-b', -34, -34, 0xc9a53d);
+// Los únicos helicópteros del mapa son los 2 de combate en los helipuertos H (Team vs Team)
 
 // ---------- Helipuertos H de combate (solo Team vs Team) ----------
 const HELI_HP_MAX = 400;
@@ -499,6 +500,17 @@ function exitHeli() {
 function updateHeliRiding(dt, now) {
   const h = player.heli;
   if (!h) return;
+  // auto-desmonte: si el jugador quedó fuera del heli (cayó/saltó sin F), liberar el estado
+  const pr = playerRoot.position;
+  const outDist = Math.hypot(pr.x - h.body.position.x, pr.z - h.body.position.z);
+  if (outDist > 7 || Math.abs(pr.y - h.body.position.y) > 6) {
+    if (player.heliSeat >= 0 && player.heliSeat < h.seats.length) h.seats[player.heliSeat] = null;
+    player.heli = null;
+    player.heliSeat = -1;
+    player.zone = 'town';
+    if (ui.zone) ui.zone.textContent = 'Cayendo al Pueblo';
+    return;
+  }
   const pilot = player.heliSeat === 0;
   if (pilot) {
     const fwd = (keys.has('keyw') ? 1 : 0) - (keys.has('keys') ? 1 : 0);
@@ -2148,8 +2160,27 @@ function moveWithCollisions(pos, delta, radius = 0.35, height = 1.7) {
 
 const touchMove = { active: false, x: 0, y: 0 };
 
+function currentSpawnPlane() {
+  if (mode === 'teams') return deployPlanes[player.team === 'blue' ? 'blue' : 'red'];
+  return deployPlanes.ffa;
+}
+
 function updatePlayer(dt, now) {
   if (player.dying) return;
+  // auto-salida del avión de spawn: si ya no estás sobre su piso, zone vuelve a 'town'
+  if (player.zone === 'plane' && !player.heli) {
+    const P = currentSpawnPlane();
+    if (P) {
+      const p = playerRoot.position;
+      const inside = p.x > P.floor.min.x - 0.7 && p.x < P.floor.max.x + 0.7
+        && p.z > P.floor.min.z - 0.7 && p.z < P.floor.max.z + 0.7
+        && p.y > P.floor.min.y - 2 && p.y < P.floor.max.y + 3.5;
+      if (!inside) {
+        player.zone = 'town';
+        if (ui.zone) ui.zone.textContent = 'Cayendo al Pueblo';
+      }
+    }
+  }
   if (player.heli) {
     updateHeliRiding(dt, now);
     return;
