@@ -27,32 +27,38 @@ function buildHand(palette, side = 1) {
     knuckle.position.set((i - 1) * 0.03, 0.035, -0.035);
     hand.add(knuckle);
   }
-  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.05, 12), mkMat(0xc23b3b, { rough: 0.7 }));
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.05, 12), mkMat(palette.sleeve ?? 0xc23b3b, { rough: 0.7 }));
   band.position.y = -0.06;
   hand.add(band);
-  const stripe1 = new THREE.Mesh(new THREE.CylinderGeometry(0.053, 0.053, 0.012, 12), mkMat(0xf2f2f2, { rough: 0.7 }));
+  const stripe1 = new THREE.Mesh(new THREE.CylinderGeometry(0.053, 0.053, 0.012, 12), mkMat(palette.cuff ?? 0xf2f2f2, { rough: 0.7 }));
   stripe1.position.y = -0.05;
   hand.add(stripe1);
-  const stripe2 = new THREE.Mesh(new THREE.CylinderGeometry(0.053, 0.053, 0.012, 12), mkMat(0x315d9c, { rough: 0.7 }));
+  const stripe2 = new THREE.Mesh(new THREE.CylinderGeometry(0.053, 0.053, 0.012, 12), mkMat(palette.sleeve ?? 0x315d9c, { rough: 0.7 }));
   stripe2.position.y = -0.072;
   hand.add(stripe2);
   hand.userData.skin = skin;
+  hand.userData.band = band.material;
+  hand.userData.stripe1 = stripe1.material;
+  hand.userData.stripe2 = stripe2.material;
   return hand;
 }
 
 function buildLimb(palette) {
   const limb = new THREE.Mesh(new THREE.CapsuleGeometry(0.052, 1, 4, 10), mkMat(palette.sleeve, { rough: 0.75 }));
   limb.geometry.translate(0, 0.5, 0);
-  const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.058, 0.05, 12), mkMat(0xf2f2f2, { rough: 0.8 }));
+  const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.058, 0.05, 12), mkMat(palette.cuff ?? 0xf2f2f2, { rough: 0.8 }));
   cuff.position.y = 1;
   limb.add(cuff);
+  limb.userData.cuff = cuff.material;
   return limb;
 }
 
 export function createFirstPersonRig(camera, palette = null, hooks = {}) {
+  const shirtColor = palette?.sleeveColor ?? palette?.shirtColor ?? null;
   const pal = {
     skin: '#' + (palette?.skinColor != null ? palette.skinColor.toString(16).padStart(6, '0') : 'e7b899'),
-    sleeve: '#' + (palette?.shirtColor != null ? palette.shirtColor.toString(16).padStart(6, '0') : '315d9c'),
+    sleeve: shirtColor != null ? '#' + shirtColor.toString(16).padStart(6, '0') : '315d9c',
+    cuff: shirtColor != null ? '#' + new THREE.Color(shirtColor).lerp(new THREE.Color(0xffffff), 0.72).getHexString() : 'f2f2f2',
   };
 
   const rig = new THREE.Group();
@@ -371,9 +377,32 @@ export function createFirstPersonRig(camera, palette = null, hooks = {}) {
         rightHand.userData.skin.color.set(p.skinColor);
         leftHand.userData.skin.color.set(p.skinColor);
       }
-      if (p.shirtColor != null) {
-        rightLimb.material.color.set(p.shirtColor);
-        leftLimb.material.color.set(p.shirtColor);
+      // Mangas/ropa reales: sleeveColor manda sobre shirtColor; los acentos
+      // (banda, franja y pun~o) siguen el mismo color para un look coherente.
+      const sleeve = p.sleeveColor ?? p.shirtColor;
+      if (sleeve != null) {
+        const cuff = new THREE.Color(sleeve).lerp(new THREE.Color(0xffffff), 0.72);
+        rightLimb.material.color.set(sleeve);
+        leftLimb.material.color.set(sleeve);
+        rightLimb.userData.cuff.color.copy(cuff);
+        leftLimb.userData.cuff.color.copy(cuff);
+        for (const hand of [rightHand, leftHand]) {
+          hand.userData.band?.color.set(sleeve);
+          hand.userData.stripe2?.color.set(sleeve);
+          hand.userData.stripe1?.color.copy(cuff);
+        }
+      }
+      if (p.gloveColor != null) {
+        for (const hand of [rightHand, leftHand]) {
+          hand.userData.band?.color.set(p.gloveColor);
+        }
+      }
+      // Proporciones reales del avatar de Boxity (getProportions)
+      if (p.armLength != null || p.shoulderWidth != null) {
+        const len = THREE.MathUtils.clamp((p.armLength ?? 0.75) / 0.75, 0.85, 1.3);
+        const thick = THREE.MathUtils.clamp((p.shoulderWidth ?? 0.5) / 0.5, 0.85, 1.3);
+        for (const limb of [rightLimb, leftLimb]) limb.scale.set(thick, len, thick);
+        for (const hand of [rightHand, leftHand]) hand.scale.setScalar(thick);
       }
       if (p.skinTexture) {
         try {

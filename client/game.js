@@ -23,7 +23,7 @@ const GRAVITY = 22;
 const PARACHUTE_FALL = 4.5;
 
 const ui = {};
-for (const id of ['hud', 'room-count', 'room-status', 'health', 'damage', 'money', 'kills', 'medkits', 'bombs', 'ability', 'ammo', 'mute', 'zone', 'weapon-label', 'round-clock', 'team-score', 'shop-modal', 'shop-title', 'shop-tabs', 'shop-items', 'shop-close', 'shop-ad', 'quick-bar', 'mode-panel', 'mode-ffa', 'mode-teams', 'simulate-16', 'deploy-countdown', 'hotbar', 'touch-controls', 'move-pad', 'joy-knob', 'minimap', 'damage-vignette', 'damage-indicator', 'crosshair', 'toast', 'podium', 'podium-list', 'podium-next', 'death-panel', 'respawn-btn']) {
+for (const id of ['hud', 'room-count', 'room-status', 'health', 'damage', 'money', 'kills', 'medkits', 'bombs', 'ability', 'ammo', 'mute', 'zone', 'weapon-label', 'round-clock', 'team-score', 'shop-modal', 'shop-title', 'shop-tabs', 'shop-items', 'shop-close', 'shop-ad', 'quick-bar', 'mode-panel', 'mode-ffa', 'mode-teams', 'simulate-16', 'debug-toggle', 'deploy-countdown', 'hotbar', 'touch-controls', 'move-pad', 'joy-knob', 'minimap', 'damage-vignette', 'damage-indicator', 'crosshair', 'toast', 'podium', 'podium-list', 'podium-next', 'death-panel', 'respawn-btn']) {
   const el = document.getElementById(id);
   ui[id] = el;
   ui[id.replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = el;
@@ -590,8 +590,9 @@ function makeLabelSprite(text, colorCss) {
   ctx.textBaseline = 'middle';
   ctx.fillText(text, 256, 68);
   const tex = new THREE.CanvasTexture(cnv);
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
-  sprite.scale.set(6.4, 1.6, 1);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: 0.92, depthWrite: false }));
+  // Letreros compactos: informan sin tapar la vista al apuntar
+  sprite.scale.set(3.2, 0.8, 1);
   return sprite;
 }
 
@@ -620,7 +621,7 @@ function buildLobby() {
     scene.add(post);
     addColliderBox(new THREE.Vector3(m.x - 0.4, LOBBY_Y, m.z - 0.4), new THREE.Vector3(m.x + 0.4, LOBBY_Y + 2.6, m.z + 0.4));
     const label = makeLabelSprite(m.name, m.css);
-    label.position.set(m.x, LOBBY_Y + 3.6, m.z);
+    label.position.set(m.x, LOBBY_Y + 2.65, m.z);
     scene.add(label);
     lookLabels.push({ name: m.name, x: m.x, z: m.z });
   }
@@ -671,7 +672,7 @@ function buildLobby() {
     lamp.position.set(st.x - 1.88, LOBBY_Y + 1.42, st.z + 0.92);
     scene.add(lamp);
     const sign = makeLabelSprite(st.sign + ' [F]', '#ffd24b');
-    sign.position.set(st.x, LOBBY_Y + 3.5, st.z);
+    sign.position.set(st.x, LOBBY_Y + 2.65, st.z);
     scene.add(sign);
   }
 }
@@ -738,6 +739,7 @@ function buildHouse(hx, hz, doorEast, color, sealed = false) {
   const trim = [];
   const wood = [];
   const roof = [];
+  const glass = [];
   const addB = (arr, w, h, d, px, py, pz, rz = 0) => { const g = new THREE.BoxGeometry(w, h, d); if (rz) g.rotateZ(rz); g.translate(px, py, pz); arr.push(g); };
 
   if (sealed) {
@@ -758,6 +760,10 @@ function buildHouse(hx, hz, doorEast, color, sealed = false) {
     addPieceCollider(0.3, 3, 4.25, wx, 1.5, hz + 2.875);
     addB(wall, 0.3, 0.8, 1.5, wx, 2.6, hz);
     addPieceCollider(0.3, 0.8, 1.5, wx, 2.6, hz);
+    // Marco de puerta real: jambas + dintel en el hueco de entrada
+    addB(trim, 0.46, 0.2, 1.92, wx, 2.28, hz);
+    addB(trim, 0.46, 2.34, 0.2, wx, 1.15, hz - 0.85);
+    addB(trim, 0.46, 2.34, 0.2, wx, 1.15, hz + 0.85);
   }
   addB(wall, 0.3, 1.0, 10, ox, 0.5, hz);
   addPieceCollider(0.3, 1.0, 10, ox, 0.5, hz);
@@ -771,6 +777,11 @@ function buildHouse(hx, hz, doorEast, color, sealed = false) {
   addB(trim, 0.38, 0.12, 1.9, ox, 2.18, hz);
   addB(trim, 0.38, 1.28, 0.12, ox, 1.6, hz - 0.95);
   addB(trim, 0.38, 1.28, 0.12, ox, 1.6, hz + 0.95);
+  // Ventana real del muro opuesto: vidrio + cruz de montantes + alfeizar
+  addB(glass, 0.06, 1.14, 1.7, ox, 1.6, hz);
+  addB(trim, 0.1, 1.24, 0.1, ox, 1.6, hz);
+  addB(trim, 0.1, 0.1, 1.7, ox, 1.6, hz);
+  addB(trim, 0.5, 0.1, 2.0, ox + (doorEast ? -0.12 : 0.12), 0.97, hz);
   for (const s of [-1, 1]) {
     addB(wall, 13.4, 1.0, 0.3, hx, 0.5, hz + s * 4.85);
     addPieceCollider(13.4, 1.0, 0.3, hx, 0.5, hz + s * 4.85);
@@ -784,9 +795,17 @@ function buildHouse(hx, hz, doorEast, color, sealed = false) {
     addB(trim, 1.9, 0.12, 0.38, hx, 2.18, hz + s * 4.85);
     addB(trim, 0.12, 1.28, 0.38, hx - 0.95, 1.6, hz + s * 4.85);
     addB(trim, 0.12, 1.28, 0.38, hx + 0.95, 1.6, hz + s * 4.85);
+    // Ventanas laterales reales: vidrio + cruz + alfeizar
+    addB(glass, 1.7, 1.14, 0.06, hx, 1.6, hz + s * 4.85);
+    addB(trim, 0.1, 1.24, 0.1, hx, 1.6, hz + s * 4.85);
+    addB(trim, 1.7, 0.1, 0.1, hx, 1.6, hz + s * 4.85);
+    addB(trim, 2.0, 0.1, 0.5, hx, 0.97, hz + s * (4.85 + (s === 1 ? 0.12 : -0.12)));
   }
   scene.add(new THREE.Mesh(BufferGeometryUtils.mergeGeometries(wall, false), new THREE.MeshStandardMaterial({ color, roughness: 0.85 })));
   scene.add(new THREE.Mesh(BufferGeometryUtils.mergeGeometries(trim, false), new THREE.MeshStandardMaterial({ color: 0x6b5233, roughness: 0.8 })));
+  if (glass.length) {
+    scene.add(new THREE.Mesh(BufferGeometryUtils.mergeGeometries(glass, false), new THREE.MeshStandardMaterial({ color: 0xbfe3ff, transparent: true, opacity: 0.32, roughness: 0.12, metalness: 0.35 })));
+  }
 
   if (sealed) {
     addB(roof, 14, 0.25, 10, hx, 3.125, hz);
@@ -914,6 +933,11 @@ function buildTower(cx, cz) {
     const yTop = f * FLOOR_H;
     slabBox(x0, z0, x1, sz0, yTop);
     slabBox(sx1, sz0, x1, z1, yTop);
+    // Marco del hueco de escalera (borde bien definido en cada losa)
+    solid(0.12, 0.07, (sz1 - sz0) + 0.24, 0x5d564c, sx0 - 0.06, yTop + 0.035, (sz0 + sz1) / 2, { collide: false });
+    solid(0.12, 0.07, (sz1 - sz0) + 0.24, 0x5d564c, sx1 + 0.06, yTop + 0.035, (sz0 + sz1) / 2, { collide: false });
+    solid((sx1 - sx0) + 0.24, 0.07, 0.12, 0x5d564c, (sx0 + sx1) / 2, yTop + 0.035, sz0 - 0.06, { collide: false });
+    solid((sx1 - sx0) + 0.24, 0.07, 0.12, 0x5d564c, (sx0 + sx1) / 2, yTop + 0.035, sz1 + 0.06, { collide: false });
   }
 
   // Muros perimetrales por piso: banda baja + banda alta + pilares (ventanas)
@@ -951,11 +975,24 @@ function buildTower(cx, cz) {
         if (gaps.some(([g0, g1]) => p1 > g0 && p0 < g1)) continue;
         seg(p0, p1, yb + 1.0, yb + 2.4);
       }
+      // Antepechos + dinteles continuos: ventanas con marco real
+      const band = (isNS) => {
+        if (northSide) { solid(W, 0.14, 0.62, 0x7a6a55, cx, yb + 1.0, z0 - 0.16, { collide: false }); solid(W, 0.14, 0.62, 0x7a6a55, cx, yb + 2.4, z0 - 0.16, { collide: false }); }
+        else if (southSide) { solid(W, 0.14, 0.62, 0x7a6a55, cx, yb + 1.0, z1 + 0.16, { collide: false }); solid(W, 0.14, 0.62, 0x7a6a55, cx, yb + 2.4, z1 + 0.16, { collide: false }); }
+        else if (westSide) { if (f === 0) return; solid(0.62, 0.14, D, 0x7a6a55, x0 - 0.16, yb + 1.0, cz, { collide: false }); solid(0.62, 0.14, D, 0x7a6a55, x0 - 0.16, yb + 2.4, cz, { collide: false }); }
+        else { solid(0.62, 0.14, D, 0x7a6a55, x1 + 0.16, yb + 1.0, cz, { collide: false }); solid(0.62, 0.14, D, 0x7a6a55, x1 + 0.16, yb + 2.4, cz, { collide: false }); }
+      };
+      band();
     }
     // muro divisorio interior con paso central (pasillos por piso)
     solid(0.3, 2.6, D / 2 - 2.4, wallColor, cx, yb + 1.3, z0 + (D / 2 - 2.4) / 2);
     solid(0.3, 2.6, D / 2 - 2.4, wallColor, cx, yb + 1.3, z1 - (D / 2 - 2.4) / 2);
   }
+
+  // Puerta real en el acceso oeste de la planta baja: jambas + dintel
+  solid(0.46, 2.7, 0.22, 0x6b5233, x0 + 0.15, 1.35, cz - 1.32);
+  solid(0.46, 2.7, 0.22, 0x6b5233, x0 + 0.15, 1.35, cz + 1.32);
+  solid(0.46, 0.22, 2.9, 0x6b5233, x0 + 0.15, 2.62, cz);
 
   // Escalera: 12 peldaños por tramo directo de piso a piso dentro del hueco
   for (let f = 0; f < FLOORS; f++) {
@@ -963,6 +1000,23 @@ function buildTower(cx, cz) {
     for (let i = 0; i < 12; i++) {
       const h = 0.3 * (i + 1);
       solid(sx1 - sx0, h, 0.55, stepColor, (sx0 + sx1) / 2, yb + h / 2, sz1 - 0.275 - i * 0.55);
+    }
+    // Barandas de la escalera siguiendo la pendiente (a 0.9 sobre los peldaños)
+    for (const rx of [sx0 - 0.1, sx1 + 0.1]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 6.95), new THREE.MeshStandardMaterial({ color: 0x5d564c, roughness: 0.7 }));
+      rail.position.set(rx, yb + 2.85, sz1 - 3.3);
+      rail.rotation.x = 0.499;
+      scene.add(rail);
+    }
+    for (const rz2 of [sz1 - 0.6, sz1 - 3.3, sz1 - 6.0]) {
+      for (const rx of [sx0 - 0.1, sx1 + 0.1]) {
+        const t = THREE.MathUtils.clamp((sz1 - 0.275 - rz2) / 5.5, 0, 1);
+        // los postes nunca atraviesan la losa del piso de arriba
+        const ph = Math.min(0.3 + t * 3.3 + 0.9, FLOOR_H);
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.06, ph, 0.06), new THREE.MeshStandardMaterial({ color: 0x5d564c, roughness: 0.7 }));
+        post.position.set(rx, yb + ph / 2, rz2);
+        scene.add(post);
+      }
     }
   }
 
@@ -1550,6 +1604,7 @@ function removeRemote(id) {
 }
 
 let mode = 'ffa';
+let modeVoted = false;
 let fightOpen = false;
 let roundEndsAt = 0;
 let podiumOpen = false;
@@ -1662,6 +1717,7 @@ function clearBots() {
   }
   bots.length = 0;
   if (ui.roomCount) ui.roomCount.textContent = (1 + remotes.size) + '/16';
+  updateModeVote();
 }
 
 function spawnProBots() {
@@ -1697,7 +1753,24 @@ function ensureBots() {
   while (bots.length < target) addBot(null, mode === 'teams' ? (bots.length % 2 === 0 ? 'blue' : 'red') : null);
 }
 
+function roomPlayerCount() {
+  return 1 + remotes.size + bots.length;
+}
+
+// Votacion de modo: solo aparece (discreta, arriba al centro) con 4+ jugadores
+// en la sala; se oculta al votar, al empezar el despliegue o si baja de 4.
+function updateModeVote() {
+  if (!ui.modePanel) return;
+  if (modeVoted || fightOpen || deployCountdown.active || podiumOpen) {
+    ui.modePanel.hidden = true;
+    return;
+  }
+  ui.modePanel.hidden = roomPlayerCount() < 4;
+  if (!ui.modePanel.hidden && reservedAreas.length) layoutAroundReserved();
+}
+
 function chooseMode(m) {
+  modeVoted = true;
   mode = m;
   if (m === 'teams') {
     player.team = 'red';
@@ -1716,6 +1789,12 @@ function chooseMode(m) {
 if (ui.modeFfa) ui.modeFfa.addEventListener('click', () => chooseMode('ffa'));
 if (ui.modeTeams) ui.modeTeams.addEventListener('click', () => chooseMode('teams'));
 if (ui['simulate-16']) ui['simulate-16'].addEventListener('click', toggleSimulate16);
+if (ui['debug-toggle']) ui['debug-toggle'].addEventListener('click', () => {
+  const btn = ui['simulate-16'];
+  if (!btn) return;
+  btn.hidden = !btn.hidden;
+  if (btn.hidden) toast('🤖 Botón de debug oculto');
+});
 
 let activeAbility = null;
 function damagePlayer(amount, fromPos = null) {
@@ -2380,6 +2459,7 @@ function refreshHud() {
   if (ui.money) ui.money.textContent = '$' + profile.money;
   if (ui.kills) ui.kills.textContent = String(profile.kills);
   if (ui.roomCount) ui.roomCount.textContent = (bots.length + 1 + remotes.size) + '/16';
+  updateModeVote();
   if (ui.medkits) ui.medkits.textContent = String(profile.items.medkit ?? 0);
   if (ui.bombs) ui.bombs.textContent = String(profile.items.grenade ?? 0);
   if (fightOpen) {
@@ -3638,7 +3718,7 @@ function layoutAroundReserved() {
   if (!reservedAreas.length) {
     ui.hud?.style?.removeProperty('top');
     ui.minimap?.style?.removeProperty('top');
-    ui.simulate16?.style?.removeProperty('top');
+    ui.modePanel?.style?.removeProperty('top');
     return;
   }
   const vw = window.innerWidth;
@@ -3654,8 +3734,11 @@ function layoutAroundReserved() {
     const top = pushBelowRects(compact ? 156 : 132, right - size, right);
     ui.minimap.style.top = 'calc(' + top + 'px + env(safe-area-inset-top, 0px))';
   }
-  // #simulate-16 en pantallas compactas lo manda una media query al fondo
-  // (el chat de Boxity cubre casi todo el borde superior en telefonos).
+  // Panel de votacion: tambien fuera de las areas reservadas cuando aparece
+  if (ui.modePanel && !ui.modePanel.hidden) {
+    const top = pushBelowRects(64, vw / 2 - 190, vw / 2 + 190);
+    ui.modePanel.style.top = 'calc(' + top + 'px + env(safe-area-inset-top, 0px))';
+  }
 }
 
 function applyReservedAreas(areas) {
@@ -3673,6 +3756,64 @@ function applyReservedAreas(areas) {
 window.addEventListener('resize', () => {
   if (reservedAreas.length) layoutAroundReserved();
 });
+
+// --- Brazos/manos FP con el avatar real de Boxity (Legion.SDK.avatar) ---
+// Piel: textura oficial (getSkinTextureUrlFor) con cara/ropa dibujadas.
+// Mangas: color real de la camiseta - la plataforma lo da si lo reporta;
+// si no, se muestrea el color dominante (no piel) de la textura oficial.
+// Proporciones: getProportions() escalan brazos y manos.
+function applyAvatarPalette(spec) {
+  if (!spec) return;
+  const palette = { ...Boxity.getAppearance() };
+  if (spec.skinTextureUrl) palette.skinTexture = spec.skinTextureUrl;
+  if (spec.colors?.sleeveColor != null) palette.sleeveColor = spec.colors.sleeveColor;
+  if (spec.colors?.gloveColor != null) palette.gloveColor = spec.colors.gloveColor;
+  if (spec.proportions) {
+    if (spec.proportions.armLength != null) palette.armLength = spec.proportions.armLength;
+    if (spec.proportions.shoulderWidth != null) palette.shoulderWidth = spec.proportions.shoulderWidth;
+  }
+  if (palette.skinColor == null && spec.colors?.skinColor != null) palette.skinColor = spec.colors.skinColor;
+  if (palette.shirtColor == null && spec.colors?.shirtColor != null) palette.shirtColor = spec.colors.shirtColor;
+  vision.rig.setPalette(palette);
+  sampleAvatarShirtColor(spec, palette);
+}
+
+function sampleAvatarShirtColor(spec, palette) {
+  if (!spec?.skinTextureUrl || spec._shirtSampled || palette.sleeveColor != null) return;
+  spec._shirtSampled = true;
+  try {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const cnv = document.createElement('canvas');
+        cnv.width = 32;
+        cnv.height = 32;
+        const ctx = cnv.getContext('2d');
+        if (!ctx) return;
+        ctx.drawImage(img, 0, 0, 32, 32);
+        const data = ctx.getImageData(0, 0, 32, 32).data;
+        const buckets = new Map();
+        for (let i = 0; i < data.length; i += 4) {
+          if (data[i + 3] < 200) continue;
+          const r = data[i], g = data[i + 1], b = data[i + 2];
+          // descartar tonos de piel: dominante roja con gradiente r>g>b
+          const skinLike = r > 90 && r > g && g > b && (r - b) > 18 && (r - b) < 130;
+          if (skinLike) continue;
+          const key = ((r >> 4) << 8) | ((g >> 4) << 4) | (b >> 4);
+          buckets.set(key, (buckets.get(key) ?? 0) + 1);
+        }
+        let best = null, bestN = 0;
+        for (const [key, n] of buckets) if (n > bestN) { bestN = n; best = key; }
+        if (best != null && bestN > 40) {
+          const shirt = (((best >> 8) & 15) * 17 << 16) | (((best >> 4) & 15) * 17 << 8) | ((best & 15) * 17);
+          vision.rig.setPalette({ sleeveColor: shirt, shirtColor: shirt });
+        }
+      } catch {}
+    };
+    img.src = spec.skinTextureUrl;
+  } catch {}
+}
 
 function startEngine() {
   if (startEngine.done) return;
@@ -3749,9 +3890,8 @@ function startEngine() {
         Boxity.getAvatarSpec().then((spec) => {
           if (!spec) return;
           localAvatarSpec = spec;
-          const palette = { ...Boxity.getAppearance() };
-          if (spec.skinTextureUrl) palette.skinTexture = spec.skinTextureUrl;
-          vision.rig.setPalette(palette);
+          applyAvatarPalette(spec);
+          try { buildLocalAvatar(); } catch {}
         }).catch(() => {});
       } catch {}
     });
@@ -3762,9 +3902,7 @@ function startEngine() {
     Boxity.getAvatarSpec().then((spec) => {
       if (!spec) return;
       localAvatarSpec = spec;
-      const palette = { ...Boxity.getAppearance() };
-      if (spec.skinTextureUrl) palette.skinTexture = spec.skinTextureUrl;
-      vision.rig.setPalette(palette);
+      applyAvatarPalette(spec);
       try {
         buildLocalAvatar();
       } catch {}
