@@ -1895,6 +1895,7 @@ function isOwnRigPart(obj) {
 
 function fireHitscan(origin, dir, spec) {
   const ray = new THREE.Raycaster(origin, dir, 0.1, spec.range);
+  ray.camera = camera;
   const targets = bots.filter((b) => b.alive && isEnemy(b)).map((b) => b.mesh);
   const hits = ray.intersectObjects(targets, true);
   const wallHits = ray.intersectObjects(scene.children, true).filter((h) => !targets.includes(h.object) && !botFromObject(h.object) && !isOwnRigPart(h.object) && heliFromObject(h.object) !== player.heli);
@@ -2008,6 +2009,7 @@ function meleeAttack(now) {
     const spec = equipped.spec ?? WEAPON_BY_ID.fists;
     const range = (spec.range ?? 2.6) + 0.5;
     const ray = new THREE.Raycaster(origin, dir, 0.1, range);
+    ray.camera = camera;
     const targets = bots.filter((b) => b.alive && isEnemy(b)).map((b) => b.mesh);
     const hits = ray.intersectObjects(targets, true);
     let bot = hits.length ? botFromObject(hits[0].object) : null;
@@ -2609,6 +2611,7 @@ function getAimRay() {
   let aimPoint = null;
   try {
     const probe = new THREE.Raycaster(camPos, camDir, 0.3, 300);
+    probe.camera = camera;
     const hits = probe.intersectObjects(scene.children, true).filter((h) => !isOwnRigPart(h.object) && heliFromObject(h.object) !== player.heli);
     if (hits.length) aimPoint = hits[0].point;
   } catch {}
@@ -2634,6 +2637,7 @@ function botEnemies(bot) {
 }
 
 const botRay = new THREE.Raycaster();
+botRay.camera = camera;
 function botHasLOS(from, to) {
   const dir = new THREE.Vector3().subVectors(to, from);
   const dist = dir.length();
@@ -3650,11 +3654,8 @@ function layoutAroundReserved() {
     const top = pushBelowRects(compact ? 156 : 132, right - size, right);
     ui.minimap.style.top = 'calc(' + top + 'px + env(safe-area-inset-top, 0px))';
   }
-  if (ui.simulate16) {
-    const right = vw - 12;
-    const top = pushBelowRects(68, right - 210, right);
-    ui.simulate16.style.top = 'calc(' + top + 'px + env(safe-area-inset-top, 0px))';
-  }
+  // #simulate-16 en pantallas compactas lo manda una media query al fondo
+  // (el chat de Boxity cubre casi todo el borde superior en telefonos).
 }
 
 function applyReservedAreas(areas) {
