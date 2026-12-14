@@ -138,12 +138,14 @@ export async function init() {
     if (!sdkInited) {
       try {
         const slug = slugFromPlatform();
-        await S.init?.({ gameId: slug, gameSlug: slug });
+        // Patron canonico oficial del Boxity SDK check: se ejecuta UNA sola vez
+        window.Legion.SDK.init({ gameSlug: slug, gameId: slug });
         sdkInited = true;
       } catch {}
     }
     try {
-      platformEnv = S.environment ?? S.env ?? (typeof S.getEnv === 'function' ? await S.getEnv() : null) ?? null;
+      const told = window.Legion.SDK.environment();
+      platformEnv = told && typeof told === 'object' ? { ...told } : (S.environment ?? S.env ?? null);
       const portal = S.portal ?? {};
       const inIframe = typeof portal.isInIframe === 'function'
         ? portal.isInIframe()
@@ -155,6 +157,11 @@ export async function init() {
     } catch {
       platformEnv = S.env ?? null;
     }
+    try {
+      window.Legion.SDK.onEnvironmentChanged?.((env) => {
+        platformEnv = { ...(platformEnv ?? {}), ...(env && typeof env === 'object' ? env : {}) };
+      });
+    } catch {}
     try {
       await S.game?.loadingStart?.();
     } catch {}
@@ -181,6 +188,22 @@ export async function init() {
         } catch {}
       }
     }
+    try {
+      // Identidad del jugador con el patron canonico: onUserChanged (fire inmediato) + getGuest
+      window.Legion.SDK.auth.onUserChanged((changed) => {
+        if (changed && typeof changed === 'object') {
+          player.id = changed.id ?? changed._id ?? player.id;
+          player.name = changed.displayName ?? changed.username ?? changed.name ?? player.name;
+          player.guest = false;
+        } else {
+          try {
+            const guest = window.Legion.SDK.auth.getGuest();
+            if (guest) player.name = guest.name ?? guest.displayName ?? guest.username ?? player.name;
+          } catch {}
+          player.guest = true;
+        }
+      });
+    } catch {}
     if (user && typeof user === 'object') {
       player.id = user.id ?? user.playerId ?? player.id;
       player.name = user.name ?? user.displayName ?? user.username ?? player.name;
@@ -336,6 +359,9 @@ export function isCreator() {
 }
 
 export function submitScore(kills = 0) {
+  try {
+    window.Legion.SDK.leaderboard.submit('kills', kills);
+  } catch {}
   const submit = pickMethod(sdk()?.api, ['submitScore', 'sendScore', 'reportScore']);
   if (submit) {
     try {
@@ -368,11 +394,17 @@ export function reportDeath(context = {}) {
 
 export function gameplayStart() {
   try {
+    window.Legion.SDK.game.gameplayStart();
+  } catch {}
+  try {
     sdk()?.game?.gameplayStart?.();
   } catch {}
 }
 
 export function gameplayStop() {
+  try {
+    window.Legion.SDK.game.gameplayStop();
+  } catch {}
   try {
     sdk()?.game?.gameplayStop?.();
   } catch {}
@@ -383,6 +415,12 @@ export function getPlatformEnv() {
 }
 
 export function openMenu() {
+  try {
+    // Escape siempre abre el menu del portal (el juego no dibuja menu propio)
+    window.Legion.SDK.portal.showMenu(true);
+    notifyMenu(true);
+    return true;
+  } catch {}
   const S = sdk();
   const open = pickMethod(S?.game, ['openMenu']) ?? pickMethod(S?.ui, ['openMenu']) ?? pickMethod(S, ['openMenu']);
   if (open) {
@@ -404,6 +442,10 @@ export function openMenu() {
 }
 
 export function reportEscape() {
+  try {
+    window.Legion.SDK.portal.reportEscape();
+    return true;
+  } catch {}
   const S = sdk();
   const report = pickMethod(S?.portal, ['reportEscape', 'escape', 'onEscape']) ?? pickMethod(S, ['reportEscape']);
   if (report) {
@@ -415,6 +457,11 @@ export function reportEscape() {
 }
 
 export function showMenu(open = true) {
+  try {
+    window.Legion.SDK.portal.showMenu(Boolean(open));
+    notifyMenu(Boolean(open));
+    return true;
+  } catch {}
   const S = sdk();
   const show = pickMethod(S?.portal, ['showMenu']) ?? pickMethod(S?.ui, ['showMenu']);
   if (show) {
@@ -605,6 +652,10 @@ export function reportStats(stats = {}) {
 
 // --- Ciclo de juego extendido: gameplayEnd al salir definitivamente ---
 export function gameplayEnd() {
+  try {
+    window.Legion.SDK.game.gameplayEnd();
+    return true;
+  } catch {}
   const S = sdk();
   const end = pickMethod(S?.game, ['gameplayEnd', 'endGame']);
   if (end) {
@@ -634,9 +685,13 @@ export async function showInterstitialAd() {
 }
 
 export function showRewardedAd() {
+  try {
+    if (window.Legion.SDK.ads.isAvailable && !window.Legion.SDK.ads.isAvailable()) return Promise.resolve(false);
+  } catch {}
   const S = sdk();
   const ads = S?.ads ?? S;
-  const show = pickMethod(ads, ['showRewarded', 'showRewardedAd', 'rewarded']);
+  const show = pickMethod(ads, ['showRewarded', 'showRewardedAd', 'rewarded'])
+    ?? (typeof window.Legion?.SDK?.ads?.showRewarded === 'function' ? window.Legion.SDK.ads.showRewarded.bind(window.Legion.SDK.ads) : null);
   if (!show) return Promise.resolve(false);
   return new Promise((resolve) => {
     let settled = false;
@@ -649,8 +704,9 @@ export function showRewardedAd() {
     try {
       Promise.resolve(show(() => finish(true)))
         .then((result) => {
-          if (result && typeof result === 'object') finish(Boolean(result.reward ?? result.rewarded ?? result.success ?? true));
-          else if (result === true) finish(true);
+          if (result && typeof result === 'object') {
+            finish(result.status != null ? result.status === 'completed' : Boolean(result.reward ?? result.rewarded ?? result.success ?? true));
+          } else if (result === true) finish(true);
         })
         .catch(() => finish(false));
       setTimeout(() => finish(false), 120000);
@@ -664,6 +720,15 @@ export function showRewardedAd() {
 const respawnListeners = new Set();
 export function onRespawnRequest(callback) {
   if (typeof callback === 'function') respawnListeners.add(callback);
+  try {
+    window.Legion.SDK.player.onRespawnRequest(() => {
+      for (const listener of [...respawnListeners]) {
+        try {
+          listener();
+        } catch {}
+      }
+    });
+  } catch {}
   const S = sdk();
   const target = S?.player ?? S?.game ?? S;
   const hook = pickMethod(target, ['onRespawnRequest', 'onRespawn', 'onPlayerRespawn']);
@@ -727,6 +792,144 @@ export function onPlayerState(callback) {
   return () => stateListeners.delete(callback);
 }
 
+// --- Ajustes del portal: settings.listen por clave (patron canonico) ---
+const PORTAL_SETTING_KEYS = ['master_volume', 'music_volume', 'graphics_quality', 'camera_sensitivity'];
+export async function listenPortalSettings(handler) {
+  const S = await waitForSdk(6000);
+  if (!S || !S.settings) return () => {};
+  for (const key of PORTAL_SETTING_KEYS) {
+    try {
+      window.Legion.SDK.settings.listen(key, (value) => {
+        try {
+          handler({ [key]: value });
+        } catch {}
+      });
+    } catch {}
+  }
+  try {
+    window.Legion.SDK.settings.triggerAll?.();
+  } catch {}
+  return () => {};
+}
+
+// --- Anuncios: pausas (ad breaks), pantallas declaradas y disponibilidad ---
+export function onAdBreak(handlers = {}) {
+  const onStart = typeof handlers.onStart === 'function' ? handlers.onStart : null;
+  const onEnd = typeof handlers.onEnd === 'function' ? handlers.onEnd : null;
+  try {
+    window.Legion.SDK.ads.onBreakStart(() => {
+      try {
+        onStart?.();
+      } catch {}
+    });
+  } catch {}
+  try {
+    window.Legion.SDK.ads.onBreakEnd(() => {
+      try {
+        onEnd?.();
+      } catch {}
+    });
+  } catch {}
+  return () => {};
+}
+
+export function declareAdScreens(screens) {
+  try {
+    window.Legion.SDK.ads.declareScreens(screens);
+    return true;
+  } catch {}
+  return false;
+}
+
+export function showAdScreen(type) {
+  try {
+    if (type === 'menu') {
+      window.Legion.SDK.ads.screen('menu');
+      return true;
+    }
+    if (type === 'results') {
+      window.Legion.SDK.ads.screen('results');
+      return true;
+    }
+    if (type === 'panel') {
+      window.Legion.SDK.ads.screen('panel');
+      return true;
+    }
+    if (type === 'gameplay') {
+      window.Legion.SDK.ads.screen('gameplay');
+      return true;
+    }
+    window.Legion.SDK.ads.screen(type);
+    return true;
+  } catch {}
+  return false;
+}
+
+export function hideAdScreen() {
+  try {
+    window.Legion.SDK.ads.hideScreen();
+    return true;
+  } catch {}
+  return false;
+}
+
+export function isRewardedAvailable() {
+  try {
+    return window.Legion.SDK.ads.isAvailable ? Boolean(window.Legion.SDK.ads.isAvailable()) : true;
+  } catch {}
+  return true;
+}
+
+// --- Eventos del portal sobre el jugador: emotes, respawn y pointer lock ---
+export function onPlayerEvent(handler) {
+  try {
+    const registerFeature = window.Legion.SDK.registerFeature ?? window.Legion.SDK.features?.registerFeature ?? null;
+    if (typeof registerFeature === 'function') registerFeature('emotes');
+  } catch {}
+  try {
+    window.Legion.SDK.player.onEvent((event) => {
+      const type = event?.type ?? event?.name ?? event?.event ?? null;
+      try {
+        handler(type, event);
+      } catch {}
+    });
+  } catch {}
+  return () => {};
+}
+
+// --- Leaderboard canonico definido justo tras init ---
+export async function defineLeaderboard() {
+  const S = await waitForSdk(6000);
+  if (!S) return false;
+  try {
+    window.Legion.SDK.leaderboard.define([
+      { id: 'kills', label: 'Bajas', order: 'desc', mode: 'best', format: 'number', reset: 'weekly' },
+    ]);
+    return true;
+  } catch {}
+  return false;
+}
+
+// --- Avatar oficial: cambios en tiempo real y slots de accesorios ---
+export function onAvatarChanged(callback) {
+  if (typeof callback !== 'function') return () => {};
+  try {
+    window.Legion.SDK.avatar.onAvatarChanged((equipped) => {
+      try {
+        callback(equipped ?? null);
+      } catch {}
+    });
+  } catch {}
+  return () => {};
+}
+
+export function getAccessoryMatrix(character, bone) {
+  try {
+    return window.Legion.SDK.avatar.characterAccessoryMatrix(character, bone) ?? null;
+  } catch {}
+  return null;
+}
+
 if (typeof window !== 'undefined') {
   window.Boxity = {
     init,
@@ -757,6 +960,16 @@ if (typeof window !== 'undefined') {
     onSettings,
     reportStats,
     onPlayerState,
+    listenPortalSettings,
+    onAdBreak,
+    declareAdScreens,
+    showAdScreen,
+    hideAdScreen,
+    isRewardedAvailable,
+    onPlayerEvent,
+    defineLeaderboard,
+    onAvatarChanged,
+    getAccessoryMatrix,
     reportEscape,
     showMenu,
     getOutfit,
@@ -773,7 +986,7 @@ export async function getAvatarSpec() {
   const avatarApi = S?.avatar ?? null;
   let equipped = null;
   try {
-    const eq = avatarApi && typeof avatarApi.getEquipped === 'function' ? await avatarApi.getEquipped() : null;
+    const eq = await window.Legion.SDK.avatar.getEquipped();
     if (eq && typeof eq === 'object') equipped = eq;
   } catch {}
   if (!equipped && player.outfit) equipped = { outfitKey: player.outfit };
@@ -792,11 +1005,42 @@ export async function getAvatarSpec() {
     const armScale = Number(player.armScale) > 0 ? Number(player.armScale) : 1;
     proportions = { height: 1.8, shoulderWidth: 0.5 * armScale, armLength: 0.75 * armScale };
   }
+  // Todos los slots de accesorios (hair, mask, neck, chest, waist, hand, shoes, ...)
+  let accessorySlots = [];
+  try {
+    accessorySlots = avatarApi && typeof avatarApi.getAccessorySlots === 'function' ? (await avatarApi.getAccessorySlots()) ?? [] : [];
+  } catch {}
+  let accessoryUrls = [];
+  if (equipped && avatarApi && typeof avatarApi.getAccessoryUrls === 'function') {
+    for (const slot of accessorySlots) {
+      const id = equipped?.[slot?.field];
+      if (!id || id === '-1' || id === 'undefined') continue;
+      try {
+        const urls = await avatarApi.getAccessoryUrls(slot.field, id);
+        if (urls) accessoryUrls.push({ ...slot, id, urls });
+      } catch {}
+    }
+  }
   let skinTextureUrl = null;
   try {
-    if (equipped && avatarApi && typeof avatarApi.getSkinTextureUrlFor === 'function') {
-      skinTextureUrl = (await avatarApi.getSkinTextureUrlFor(equipped)) ?? null;
-    }
+    skinTextureUrl = (equipped
+      ? await window.Legion.SDK.avatar.getSkinTextureUrlFor(equipped)
+      : await window.Legion.SDK.avatar.getSkinTextureUrl()) ?? null;
   } catch {}
-  return { equipped, proportions, skinTextureUrl, colors: getAppearance() };
+  // Personaje personalizado oficial de Boxity (mismo rig 22 huesos)
+  let character = null;
+  try {
+    character = equipped && typeof window.Legion.SDK.avatar.getCharacterFor === 'function'
+      ? (await window.Legion.SDK.avatar.getCharacterFor(equipped)) ?? null
+      : null;
+  } catch {}
+  return {
+    equipped,
+    proportions,
+    skinTextureUrl,
+    accessorySlots,
+    accessoryUrls,
+    character,
+    colors: getAppearance(),
+  };
 }

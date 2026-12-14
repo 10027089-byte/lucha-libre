@@ -271,9 +271,18 @@ export function createFirstPersonRig(camera, palette = null, hooks = {}) {
       if (state.weapon && p > 0.5) state.weapon.visible = false;
     } else if (state.action === 'heal') {
       const p = actionT;
-      weaponRig.position.y += Math.sin(p * Math.PI) * 0.18;
-      weaponRig.rotation.z += Math.sin(p * Math.PI) * 0.5;
-      weaponRig.rotation.x += Math.sin(p * Math.PI) * 0.4;
+      // Botiquin: se levanta con ambas manos hasta la cara y luego cura
+      weaponRig.position.y += Math.sin(p * Math.PI) * 0.22;
+      weaponRig.position.z += Math.sin(p * Math.PI) * 0.08;
+      weaponRig.rotation.z += Math.sin(p * Math.PI) * 0.35;
+      weaponRig.rotation.x += Math.sin(p * Math.PI) * 0.55;
+    } else if (state.action === 'draw') {
+      const p = actionT;
+      // Desenfundado: el arma sube desde abajo con un giro seco
+      const drop = (1 - Math.min(1, p * 2.2));
+      weaponRig.position.y -= drop * 0.32;
+      weaponRig.rotation.x -= drop * 0.85;
+      weaponRig.rotation.z += Math.sin(Math.min(p * 1.6, 1) * Math.PI) * 0.38;
     } else if (state.action === 'inspect') {
       const p = actionT;
       weaponRig.rotation.y += Math.sin(p * Math.PI) * 1.4;
@@ -392,6 +401,7 @@ export function createFirstPersonRig(camera, palette = null, hooks = {}) {
       if (patch.slideTilt != null) state.slideTilt = patch.slideTilt;
     },
     playShot,
+    playDraw: (dur = 300) => startAction('draw', dur),
     playReload: (dur = 1600) => startAction('reload', dur),
     playMelee: (dur = 450) => startAction('melee', dur),
     playThrow: (dur = 600) => startAction('throw', dur),
