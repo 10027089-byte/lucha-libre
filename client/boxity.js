@@ -1,3 +1,7 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
+
 const GAME_SLUG = 'lucha-libre';
 const KEY_PREFIX = 'lucha-libre:';
 
@@ -567,11 +571,122 @@ export function dressOutfit(key) {
   return key ?? player.outfit;
 }
 
+const RIG_SCALE = 1.8 / 6.4;
+
+function platformStaticUrl() {
+  try {
+    const env = window.Legion.SDK.environment?.() ?? platformEnv ?? {};
+    return env.staticUrl || env.STATIC_URL || env.assetsUrl || '';
+  } catch {
+    return '';
+  }
+}
+
+function loadGltf(url) {
+  return new Promise((resolve) => {
+    try {
+      new GLTFLoader().load(url, (gltf) => resolve(gltf?.scene ?? null), undefined, () => resolve(null));
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+function attachAccessorySlots(model, equipped) {
+  if (!model) return [];
+  const slots = [];
+  try {
+    slots.push(...(window.Legion.SDK.avatar.getAccessorySlots() ?? []));
+  } catch {}
+  const attached = [];
+  for (const slot of slots) {
+    const id = equipped?.[slot?.field];
+    if (!id || id === '-1' || id === 'undefined') continue;
+    let urls = null;
+    try {
+      urls = window.Legion.SDK.avatar.getAccessoryUrls(slot.field, id);
+    } catch {}
+    if (!urls?.mesh) continue;
+    try {
+      new OBJLoader().load(urls.mesh, (piece) => {
+        if (urls.texture) {
+          try {
+            new THREE.TextureLoader().load(urls.texture, (tex) => {
+              tex.colorSpace = THREE.SRGBColorSpace;
+              piece.traverse((o) => {
+                if (o.isMesh) o.material.map = tex;
+              });
+            });
+          } catch {}
+        }
+        const bone = model.getObjectByName?.(slot.bone) ?? model;
+        if (Array.isArray(slot.origin)) piece.position.set(slot.origin[0] ?? 0, slot.origin[1] ?? 0, slot.origin[2] ?? 0);
+        if (Array.isArray(slot.dir)) piece.rotation.set(slot.dir[0] ?? 0, slot.dir[1] ?? 0, slot.dir[2] ?? 0);
+        if (!slot.inheritScale) piece.scale.multiplyScalar(RIG_SCALE);
+        bone.add(piece);
+        attached.push({ field: slot.field, id, bone: slot.bone });
+        if (slot.mirrorBone) {
+          const mirror = model.getObjectByName?.(slot.mirrorBone);
+          if (mirror) {
+            const mirrored = piece.clone(true);
+            mirrored.position.x = -(piece.position.x);
+            mirrored.scale.x = -Math.abs(piece.scale.x);
+            mirror.add(mirrored);
+            attached.push({ field: slot.field, id, bone: slot.mirrorBone, mirrored: true });
+          }
+        }
+      });
+    } catch {}
+  }
+  return attached;
+}
+
+// Avatar oficial de Boxity.io para un jugador (local o remoto):
+// 1) Character kit: window.Legion.SDK.character.canDress(outfitKey) ->
+//    window.Legion.SDK.character.dress({ THREE, GLTFLoader, root, outfitKey })
+//    sobre el rig {staticUrl}/avatars/player.glb.
+// 2) Fallback: window.Legion.SDK.avatar.getCharacterFor(equipped).glbUrl +
+//    TODOS los slots de avatar.getAccessorySlots() (mesh+textura via
+//    avatar.getAccessoryUrls(slot.field, id)).
+// 3) Fallback final: character.create legacy del SDK.
 export async function createCharacter(outfitKey = null) {
-  const S = sdk();
+  const S = await waitForSdk(4000);
+  const key = outfitKey ?? player.outfit ?? null;
+  // --- 1) Character kit oficial ---
+  try {
+    if (key && typeof window.Legion.SDK.character.canDress === 'function') {
+      const canDress = await window.Legion.SDK.character.canDress(key);
+      if (canDress && typeof window.Legion.SDK.character.dress === 'function') {
+        const root = await loadGltf(platformStaticUrl() + '/avatars/player.glb');
+        if (root) {
+          root.scale.setScalar(RIG_SCALE);
+          await window.Legion.SDK.character.dress({ THREE, GLTFLoader, root, outfitKey: key });
+          return root;
+        }
+      }
+    }
+  } catch {}
+  // --- 2) Avatar API: glb de personaje custom + accesorios oficiales ---
+  try {
+    let equipped = key ? { outfitKey: key } : null;
+    if (!equipped && typeof window.Legion.SDK.avatar.getEquipped === 'function') {
+      equipped = (await window.Legion.SDK.avatar.getEquipped()) ?? null;
+    }
+    if (equipped && typeof window.Legion.SDK.avatar.getCharacterFor === 'function') {
+      const info = await window.Legion.SDK.avatar.getCharacterFor(equipped);
+      if (info?.glbUrl) {
+        const model = await loadGltf(info.glbUrl);
+        if (model) {
+          model.scale.setScalar(RIG_SCALE);
+          attachAccessorySlots(model, equipped);
+          return model;
+        }
+      }
+    }
+  } catch {}
+  // --- 3) Fallback legacy ---
   const create = pickMethod(S?.character, ['create', 'createCharacter', 'spawn', 'instantiate']);
   if (!create) return null;
-  const key = outfitKey ?? player.outfit;
   let model = null;
   try {
     model = await create(key ? { outfit: key, outfitKey: key } : {});
@@ -975,7 +1090,48 @@ if (typeof window !== 'undefined') {
     getOutfit,
     getAppearance,
     getAvatarSpec,
+    showDeathScreen,
+    deathRespawn,
+    hideDeathScreen,
   };
+}
+
+// --- Death screen oficial de Boxity ---
+// window.Legion.SDK.deathScreen.show() devuelve un handle con
+// .onCountdown(n => ...) (4,3,2,1,0), .respawn() (false durante el conteo,
+// true al llegar a 0) y .hide(). El respawn SIEMPRE pasa por respawn(),
+// nunca por un timer propio. Fuera de Boxity el fallback da countdown 0 y
+// respawn() true inmediato (un solo code path).
+export function showDeathScreen() {
+  try {
+    if (window.Legion.SDK.deathScreen && typeof window.Legion.SDK.deathScreen.show === 'function') {
+      return window.Legion.SDK.deathScreen.show();
+    }
+  } catch {}
+  return {
+    onCountdown: (cb) => {
+      try {
+        cb?.(0);
+      } catch {}
+    },
+    respawn: () => true,
+    hide: () => {},
+    ready: Promise.resolve(),
+  };
+}
+
+export function deathRespawn(death) {
+  try {
+    return Boolean(death?.respawn?.());
+  } catch {
+    return false;
+  }
+}
+
+export function hideDeathScreen() {
+  try {
+    if (window.Legion.SDK.deathScreen) window.Legion.SDK.deathScreen.hide();
+  } catch {}
 }
 
 export async function getAvatarSpec() {

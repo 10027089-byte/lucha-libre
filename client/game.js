@@ -23,7 +23,7 @@ const GRAVITY = 22;
 const PARACHUTE_FALL = 4.5;
 
 const ui = {};
-for (const id of ['hud', 'room-count', 'room-status', 'health', 'damage', 'money', 'kills', 'medkits', 'bombs', 'ability', 'ammo', 'mute', 'zone', 'weapon-label', 'round-clock', 'team-score', 'shop-modal', 'shop-title', 'shop-tabs', 'shop-items', 'shop-close', 'shop-ad', 'quick-bar', 'mode-panel', 'mode-ffa', 'mode-teams', 'simulate-16', 'deploy-countdown', 'hotbar', 'touch-controls', 'move-pad', 'joy-knob', 'minimap', 'damage-vignette', 'damage-indicator', 'crosshair', 'toast', 'podium', 'podium-list', 'podium-next']) {
+for (const id of ['hud', 'room-count', 'room-status', 'health', 'damage', 'money', 'kills', 'medkits', 'bombs', 'ability', 'ammo', 'mute', 'zone', 'weapon-label', 'round-clock', 'team-score', 'shop-modal', 'shop-title', 'shop-tabs', 'shop-items', 'shop-close', 'shop-ad', 'quick-bar', 'mode-panel', 'mode-ffa', 'mode-teams', 'simulate-16', 'deploy-countdown', 'hotbar', 'touch-controls', 'move-pad', 'joy-knob', 'minimap', 'damage-vignette', 'damage-indicator', 'crosshair', 'toast', 'podium', 'podium-list', 'podium-next', 'death-panel', 'respawn-btn']) {
   const el = document.getElementById(id);
   ui[id] = el;
   ui[id.replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = el;
@@ -1639,6 +1639,8 @@ function launchToTown() {
 }
 
 function respawnPlayer() {
+  hideDeathUI();
+  document.body.classList.remove('in-death');
   if (player.heli) {
     const h = player.heli;
     if (player.heliSeat >= 0 && player.heliSeat < h.seats.length) h.seats[player.heliSeat] = null;
@@ -1742,6 +1744,43 @@ function showDamageIndicator(fromPos) {
   ui.damageIndicator._t = setTimeout(() => ui.damageIndicator.classList.remove('show'), 700);
 }
 
+// --- Death screen oficial de Boxity ---
+// El respawn NUNCA es automatico: pasa por deathScreen.respawn() (solo true
+// cuando el countdown llega a 0) o por 'respawn_request' del portal (instantaneo).
+let deathHandle = null;
+let deathCountdownSeen = false;
+
+function updateDeathUI(n) {
+  deathCountdownSeen = true;
+  const btn = ui.respawnBtn;
+  if (!btn) return;
+  const count = Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0;
+  btn.textContent = count > 0 ? 'RESPAWN (' + count + ')' : 'RESPAWN';
+  btn.disabled = count > 0;
+}
+
+function showDeathUI() {
+  deathHandle = Boxity.showDeathScreen();
+  deathCountdownSeen = false;
+  try {
+    deathHandle?.onCountdown?.((n) => updateDeathUI(Number(n) || 0));
+  } catch {}
+  // Fuera de Boxity el countdown es 0 inmediato: si nadie mando el conteo,
+  // habilitamos el boton tras un breve grace period.
+  setTimeout(() => {
+    if (!deathCountdownSeen) updateDeathUI(0);
+  }, 600);
+  if (ui.deathPanel) ui.deathPanel.hidden = false;
+}
+
+function hideDeathUI() {
+  if (ui.deathPanel) ui.deathPanel.hidden = true;
+  try {
+    Boxity.hideDeathScreen();
+  } catch {}
+  deathHandle = null;
+}
+
 function killPlayer() {
   if (player.dying) return;
   player.dying = true;
@@ -1760,11 +1799,16 @@ function killPlayer() {
   } catch {}
   document.body.classList.add('in-death');
   sounds.playHeartbeat();
-  setTimeout(() => {
-    document.body.classList.remove('in-death');
-    respawnPlayer();
-  }, 1800);
+  showDeathUI();
 }
+
+if (ui.respawnBtn) ui.respawnBtn.addEventListener('click', () => {
+  // Gate oficial: solo respawneamos si deathScreen.respawn() retorna true
+  if (deathHandle && !Boxity.deathRespawn(deathHandle)) return;
+  hideDeathUI();
+  document.body.classList.remove('in-death');
+  respawnPlayer();
+});
 
 function shoot() {
   const now = performance.now();
@@ -2378,6 +2422,8 @@ function endRound() {
   queueSave();
   if (ui.podium) ui.podium.hidden = false;
   podiumOpen = true;
+  hideDeathUI();
+  document.body.classList.remove('in-death');
   try { Boxity.showAdScreen('results'); } catch {}
   vision.exitLock();
   try {

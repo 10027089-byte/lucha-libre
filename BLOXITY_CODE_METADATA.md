@@ -15,8 +15,12 @@ Metadata de integracion con el SDK de Boxity.io (`window.Legion.SDK`).
 ## Decisiones declaradas
 
 - **canDie: true** — El jugador puede morir (vida a 0 por disparos, melee o explosiones).
-  Al morir se muestra overlay rojo de muerte con anuncio interstitial y luego respawnea
-  (`player.onRespawnRequest` y 'respawn_request' via `player.onEvent` resetean al personaje).
+  Al morir se usa el death screen oficial de Boxity: `deathScreen.show()` + overlay rojo
+  propio CENTRADO + anuncio interstitial. El respawn SOLO ocurre cuando
+  `deathScreen.respawn()` retorna true (countdown 4,3,2,1,0 via `deathScreen.onCountdown`)   
+  o instantaneo por `player.onRespawnRequest` / 'respawn_request' via `player.onEvent`.
+  Nunca hay respawn automatico por timer; al abrir el menu/podio se llama
+  `deathScreen.hide()` sin respawner.
 - **hasScore: true** — Tabla de clasificacion de bajas: `leaderboard.define([{ id: 'kills',
   label: 'Bajas', order: 'desc', mode: 'best', format: 'number', reset: 'weekly' }])` y
   `leaderboard.submit('kills', kills)` en cada baja y al terminar la ronda.
