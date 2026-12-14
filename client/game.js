@@ -3616,6 +3616,63 @@ if (fightPad) {
 // ---------- Boot ----------
 let localAvatarSpec = null;
 
+// --- Layout del HUD fuera de las areas reservadas de Boxity ---
+// [{ id: 'toolbar' | 'chat', left, top, width, height }] en CSS px.
+let reservedAreas = [];
+
+function pushBelowRects(top, left, right) {
+  let t = top;
+  for (const r of reservedAreas) {
+    const overlapsX = left < r.right && right > r.left;
+    const overlapsY = t < r.bottom && t + 170 > r.top;
+    if (overlapsX && overlapsY) t = Math.max(t, r.bottom + 10);
+  }
+  return t;
+}
+
+function layoutAroundReserved() {
+  if (!reservedAreas.length) {
+    ui.hud?.style?.removeProperty('top');
+    ui.minimap?.style?.removeProperty('top');
+    ui.simulate16?.style?.removeProperty('top');
+    return;
+  }
+  const vw = window.innerWidth;
+  const compact = vw <= 720;
+  if (ui.hud) {
+    const left = compact ? 8 : 14;
+    const top = pushBelowRects(compact ? 176 : 180, left, left + 560);
+    ui.hud.style.top = 'calc(' + top + 'px + env(safe-area-inset-top, 0px))';
+  }
+  if (ui.minimap) {
+    const size = compact ? 112 : 150;
+    const right = vw - (compact ? 8 : 14);
+    const top = pushBelowRects(compact ? 156 : 132, right - size, right);
+    ui.minimap.style.top = 'calc(' + top + 'px + env(safe-area-inset-top, 0px))';
+  }
+  if (ui.simulate16) {
+    const right = vw - 12;
+    const top = pushBelowRects(68, right - 210, right);
+    ui.simulate16.style.top = 'calc(' + top + 'px + env(safe-area-inset-top, 0px))';
+  }
+}
+
+function applyReservedAreas(areas) {
+  reservedAreas = [];
+  for (const a of areas ?? []) {
+    const left = Number(a?.left ?? a?.x ?? 0);
+    const top = Number(a?.top ?? a?.y ?? 0);
+    const width = Number(a?.width ?? 0);
+    const height = Number(a?.height ?? 0);
+    if (width > 0 && height > 0) reservedAreas.push({ left, top, right: left + width, bottom: top + height });
+  }
+  layoutAroundReserved();
+}
+
+window.addEventListener('resize', () => {
+  if (reservedAreas.length) layoutAroundReserved();
+});
+
 function startEngine() {
   if (startEngine.done) return;
   startEngine.done = true;
@@ -3630,6 +3687,12 @@ function startEngine() {
     Boxity.listenPortalSettings((patch) => applyPortalSettings(patch));
   } catch (err) {
     console.warn('[Boxity] settings-listen', err);
+  }
+  // Areas reservadas de Boxity (toolbar + chat): el HUD nunca queda debajo
+  try {
+    Boxity.onReservedAreas(applyReservedAreas);
+  } catch (err) {
+    console.warn('[Boxity] reserved-areas', err);
   }
   try {
     Boxity.defineLeaderboard();

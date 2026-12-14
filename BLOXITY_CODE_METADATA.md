@@ -42,7 +42,11 @@ Metadata de integracion con el SDK de Boxity.io (`window.Legion.SDK`).
 - Avatar oficial: `avatar.getEquipped()`, `getAccessorySlots()`, `getAccessoryUrls()`,
   `getSkinTextureUrl()` / `getSkinTextureUrlFor(equipped)`, `getProportions()`,
   `getCharacterFor(equipped)`, `onAvatarChanged()`, `characterAccessoryMatrix()`.
-- Emotes: `registerFeature('emotes')` + `player.onEvent` manejando 'play_emote'.
+- Emotes: `game.registerFeature('emotes')` EN EL BOOT (justo tras init, namespace
+  `Legion.SDK.game`) + `player.onEvent` manejando 'play_emote'.
+- Platform UI: `ui.onReservedAreasChange(areas => ...)` aparta el HUD, el minimapa y el
+  boton de bots de las areas reservadas (toolbar top-left + chat feed) en cualquier
+  tamano de pantalla; safe-area insets con `env(safe-area-inset-*)`.
 - Anuncios: `ads.declareScreens({ menu, gameplay, panel, results })`, `ads.screen(...)` al
   abrir cada pantalla, `ads.onBreakStart/onBreakEnd` pausan el juego y silencian el audio,
   `ads.showInterstitial()` en la pantalla de muerte.

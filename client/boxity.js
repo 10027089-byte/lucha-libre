@@ -147,6 +147,13 @@ export async function init() {
         sdkInited = true;
       } catch {}
     }
+    // Features del portal se registran EN EL BOOT (no despues de cargar assets):
+    // el boton de emotes del dock solo aparece para juegos registrados.
+    try {
+      if (sdkInited && typeof window.Legion.SDK.game.registerFeature === 'function') {
+        window.Legion.SDK.game.registerFeature('emotes');
+      }
+    } catch {}
     try {
       const told = window.Legion.SDK.environment();
       platformEnv = told && typeof told === 'object' ? { ...told } : (S.environment ?? S.env ?? null);
@@ -998,8 +1005,12 @@ export function isRewardedAvailable() {
 // --- Eventos del portal sobre el jugador: emotes, respawn y pointer lock ---
 export function onPlayerEvent(handler) {
   try {
-    const registerFeature = window.Legion.SDK.registerFeature ?? window.Legion.SDK.features?.registerFeature ?? null;
-    if (typeof registerFeature === 'function') registerFeature('emotes');
+    // Namespace oficial: Legion.SDK.game.registerFeature('emotes')
+    if (typeof window.Legion.SDK.game?.registerFeature === 'function') {
+      window.Legion.SDK.game.registerFeature('emotes');
+    } else if (typeof window.Legion.SDK.registerFeature === 'function') {
+      window.Legion.SDK.registerFeature('emotes');
+    }
   } catch {}
   try {
     window.Legion.SDK.player.onEvent((event) => {
@@ -1010,6 +1021,17 @@ export function onPlayerEvent(handler) {
     });
   } catch {}
   return () => {};
+}
+
+// --- Areas reservadas de la UI del portal (toolbar y chat) ---
+// [{ id: 'toolbar' | 'chat', left, top, width, height }] en CSS px del juego.
+// El HUD del juego NUNCA debe quedar debajo de estas areas.
+export function onReservedAreas(handler) {
+  try {
+    if (typeof window.Legion.SDK.ui.onReservedAreasChange === 'function') {
+      window.Legion.SDK.ui.onReservedAreasChange(handler);
+    }
+  } catch {}
 }
 
 // --- Leaderboard canonico definido justo tras init ---
@@ -1082,6 +1104,7 @@ if (typeof window !== 'undefined') {
     hideAdScreen,
     isRewardedAvailable,
     onPlayerEvent,
+    onReservedAreas,
     defineLeaderboard,
     onAvatarChanged,
     getAccessoryMatrix,
